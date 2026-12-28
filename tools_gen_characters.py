@@ -165,6 +165,7 @@ def hero48(look):
     H, S, TO, PA, BO = look["hair"], look["skin"], look["torso"], look["pants"], look["boots"]
     EM = look.get("emblem")
     skin_top = look.get("skin_top", False)   # torse nu (Oize)
+    FI = look.get("glove", S)                # gants de boxe (poings)
     frames = []
     for pose in HERO_POSES:
         p = Pen(48, 48)
@@ -263,6 +264,12 @@ def hero48(look):
                 p.plain(x0 + 1, 28, x0 + tw - 1, 30, (198, 42, 46))
                 for hx in range(x0 + 2, x0 + tw - 2, 4):
                     p.px(hx, 29, WHITE)
+            if look.get("camo"):      # taches de camouflage sur le short
+                for (ox, oy) in ((17, 31), (22, 33), (28, 32), (19, 38), (26, 37),
+                                 (31, 39), (15, 35), (24, 41)):
+                    p.px(ox, oy, (25, 60, 35))
+                    p.px(ox + 1, oy, (25, 60, 35))
+                    p.px(ox, oy + 1, (120, 150, 80))
             if look.get("pattern"):    # motif du short visible
                 p.px(x0 + 3, 27, (225, 70, 70)); p.px(x0 + 8, 28, (90, 190, 100))
                 p.px(x0 + 13, 27, (90, 190, 100)); p.px(x0 + 18, 28, (225, 70, 70))
@@ -272,7 +279,7 @@ def hero48(look):
         if pose == "special":      # tournoi : bras étendus + traînée
             for side in (-1, 1):
                 R(cxh + side * 4, sh, cxh + side * 17, sh + 4, TO if not skin_top else S, tones=2)
-                p.plain(cxh + side * 17 - side, sh + 1, cxh + side * 19, sh + 3, S)
+                p.plain(cxh + side * 17 - side, sh + 1, cxh + side * 19, sh + 3, FI)
             p.smear(6, sh - 2, 10, sh + 6)
             p.smear(38, sh - 2, 42, sh + 6)
         elif pose == "down":
@@ -284,28 +291,28 @@ def hero48(look):
             R(cxh + 4, y, cxh + 4 + reach, y + 4, TO if not skin_top else S, tones=2)
             fx = cxh + 4 + reach
             if fist_f == "big":
-                R(fx - 1, y - 2, fx + 4, y + 6, S, tones=3)   # gros poing
+                R(fx - 1, y - 2, fx + 4, y + 6, FI, tones=3)   # gros poing
             else:
-                R(fx, y, fx + 4, y + 4, S, tones=2)
+                R(fx, y, fx + 4, y + 4, FI, tones=2)
             if arm_f == "punch":
                 p.smear(fx + 6, y - 3, fx + 12, y + 6)       # smear d'impact
             R(cxh - 8, sh + 2, cxh - 3, sh + 10, TO if not skin_top else S, tones=2)  # bras arrière
             p.plain(cxh - 9, sh + 9, cxh - 6, sh + 12, S)
         elif arm_f == "windup":
             R(cxh - 2, sh, cxh + 8, sh + 4, TO if not skin_top else S, tones=2)
-            p.plain(cxh + 7, sh - 2, cxh + 11, sh + 2, S)     # poing levé
+            p.plain(cxh + 7, sh - 2, cxh + 11, sh + 2, FI)     # poing levé
             R(cxh - 9, sh + 2, cxh - 3, sh + 10, TO if not skin_top else S, tones=2)
         elif arm_f == "back":
             R(cxh - 6, sh, cxh + 2, sh + 4, TO if not skin_top else S, tones=2)
-            p.plain(cxh + 1, sh + 1, cxh + 4, sh + 4, S)
+            p.plain(cxh + 1, sh + 1, cxh + 4, sh + 4, FI)
         elif arm_f == "up":      # hurt
             R(cxh - 9, sh - 4, cxh - 3, sh + 2, S, tones=2)
             R(cxh + 3, sh - 4, cxh + 9, sh + 2, S, tones=2)
         else:                    # garde / marche
             R(cxh + 5, sh + 1, cxh + 9, sh + 6, TO if not skin_top else S, tones=2)
-            p.plain(cxh + 7, sh + 6, cxh + 10, sh + 9, S)     # poing avant
+            p.plain(cxh + 7, sh + 6, cxh + 10, sh + 9, FI)     # poing avant
             R(cxh - 9, sh + 1, cxh - 5, sh + 8, TO if not skin_top else S, tones=2)
-            p.plain(cxh - 8, sh + 8, cxh - 5, sh + 11, S)
+            p.plain(cxh - 8, sh + 8, cxh - 5, sh + 11, FI)
 
         # ---- tête
         if legs == "down":
@@ -528,9 +535,10 @@ if __name__ == "__main__":
                 pants=(224, 208, 164), boots=(212, 162, 122), emblem=(72, 176, 82),
                 dino=True, hem=True)
     # Oize : torse nu, short à motif (hero2)
-    oize = dict(hair=(90, 60, 40), skin=(225, 175, 130), torso=(225, 175, 130),
-                pants=(60, 120, 90), boots=(200, 200, 210), skin_top=True,
-                pattern=True, big=True)
+    oize = dict(hair=(55, 38, 28), skin=(245, 195, 155), torso=(245, 195, 155),
+                pants=(70, 115, 65), boots=(212, 162, 122), skin_top=True,
+                camo=True, big=True, spiky=True,
+                glove=(240, 238, 230))
 
     sheet(pad64(hero48(newa)), f"{OUTDIR}/hero1.bmp", 64)
     sheet(pad64(hero48(oize)), f"{OUTDIR}/hero2.bmp", 64)
