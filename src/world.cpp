@@ -9,6 +9,7 @@
 #include "bn_sprite_items_paper.h"
 #include "bn_sprite_items_tray.h"
 #include "bn_sprite_items_impact.h"
+#include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_heart.h"
 #include "bn_sprite_items_hpbar.h"
 #include "bn_sprite_items_hpbar_gold.h"
@@ -899,6 +900,10 @@ void world_start(world& w)
     {
         w.boss.sprite.reset();
     }
+    if(w.bshadow)
+    {
+        w.bshadow.reset();
+    }
     w.cam_x = 0;
     w.shake = 0;
     w.freeze = 0;
@@ -917,17 +922,29 @@ void world_clear(world& w)
     {
         w.psprite.reset();
     }
+    if(w.pshadow)
+    {
+        w.pshadow.reset();
+    }
     for(entity& e : w.enemies)
     {
         if(e.sprite)
         {
             e.sprite.reset();
         }
+        if(e.shadow)
+        {
+            e.shadow.reset();
+        }
     }
     w.enemies.clear();
     if(w.boss.sprite)
     {
         w.boss.sprite.reset();
+    }
+    if(w.bshadow)
+    {
+        w.bshadow.reset();
     }
     for(projectile& p : w.projectiles)
     {
@@ -1096,16 +1113,17 @@ void world_draw(world& w)
     int pframe = 0;
     switch(w.pstate_)
     {
-    case pstate::WALK: pframe = 1 + ((w.frames / 6) % 2); break;
-    case pstate::ATK1: pframe = 3; break;
+    case pstate::IDLE: pframe = (w.frames / 24) % 2; break;
+    case pstate::WALK: pframe = 2 + ((w.frames / 6) % 4); break;
+    case pstate::ATK1: pframe = 6; break;
     case pstate::ATK2:
-    case pstate::ATK3: pframe = 4; break;
-    case pstate::KICK: pframe = 5; break;
+    case pstate::ATK3: pframe = 7; break;
+    case pstate::KICK: pframe = 8; break;
+    case pstate::HURT: pframe = 9; break;
+    case pstate::DOWN: pframe = 11; break;
     case pstate::GRAB:
-    case pstate::THROW: pframe = 4; break;
-    case pstate::HURT:
-    case pstate::DOWN: pframe = 6; break;
-    case pstate::SPECIAL: pframe = 7; break;
+    case pstate::THROW:
+    case pstate::SPECIAL: pframe = 10; break;
     default: pframe = 0; break;
     }
     set_frame(w.psprite, hi, pframe);
@@ -1115,6 +1133,12 @@ void world_draw(world& w)
     w.psprite->set_vertical_flip(w.pstate_ == pstate::DOWN);
     bool blink = (w.piframe > 0) && ((w.frames / 4) % 2 == 0);
     w.psprite->set_visible(! blink);
+    if(! w.pshadow)
+    {
+        w.pshadow = bn::sprite_items::shadow.create_sprite(0, 0);
+    }
+    w.pshadow->set_x(w.px - w.cam_x - 120 + sx);
+    w.pshadow->set_y(w.py - 78 + sy);
 
     // ennemis
     for(entity& e : w.enemies)
@@ -1127,13 +1151,13 @@ void world_draw(world& w)
         int frame = 0;
         switch(e.state)
         {
-        case estate::ORBIT: frame = 1 + ((w.frames / 7) % 2); break;
-        case estate::WINDUP: frame = (e.guard_ready && e.kind == ekind::DEFENSEUR) ? 5 : 3; break;
-        case estate::STRIKE: frame = 3; break;
+        case estate::ORBIT: frame = 1 + ((w.frames / 7) % 3); break;
+        case estate::WINDUP: frame = (e.kind == ekind::DEFENSEUR) ? 7 : 5; break;
+        case estate::STRIKE: frame = 5; break;
         case estate::HURT:
-        case estate::DOWN: frame = 4; break;
-        case estate::GRABBED: frame = 4; break;
-        case estate::FLYING: frame = 4; break;
+        case estate::DOWN:
+        case estate::GRABBED:
+        case estate::FLYING: frame = 6; break;
         default: frame = 0; break;
         }
         set_frame(e.sprite, *d.item, frame);
@@ -1143,6 +1167,13 @@ void world_draw(world& w)
         e.sprite->set_vertical_flip(e.state == estate::DOWN || e.state == estate::FLYING);
         bool eblink = (e.state == estate::DEAD) && ((e.timer / 4) % 2 == 0);
         e.sprite->set_visible(! eblink);
+        if(! e.shadow)
+        {
+            e.shadow = bn::sprite_items::shadow.create_sprite(0, 0);
+        }
+        e.shadow->set_x(e.x - w.cam_x - 120 + sx);
+        e.shadow->set_y(e.y - 78 + sy);
+        e.shadow->set_visible(e.state != estate::DEAD && e.state != estate::FLYING);
     }
 
     // boss
@@ -1150,11 +1181,7 @@ void world_draw(world& w)
     {
         const enemy_def& d = enemy_def_of(w.boss.kind);
         int frame = 0;
-        if(w.boss_hit_flash > 0)
-        {
-            frame = 2;
-        }
-        else if(w.boss.state == estate::DEAD)
+        if(w.boss_hit_flash > 0 || w.boss.state == estate::DEAD)
         {
             frame = 2;
         }
@@ -1166,6 +1193,10 @@ void world_draw(world& w)
         {
             frame = 1;
         }
+        else
+        {
+            frame = 4 + ((w.frames / 8) % 2);
+        }
         set_frame(w.boss.sprite, *d.item, frame);
         w.boss.sprite->set_x(w.boss.x - w.cam_x - 120 + sx);
         w.boss.sprite->set_y(w.boss.y - 32 - 80 + sy);
@@ -1173,6 +1204,14 @@ void world_draw(world& w)
         w.boss.sprite->set_vertical_flip(w.boss.state == estate::DEAD);
         bool bblink = (w.boss.state == estate::DEAD) && ((w.boss.timer / 4) % 2 == 0);
         w.boss.sprite->set_visible(! bblink);
+        if(! w.bshadow)
+        {
+            w.bshadow = bn::sprite_items::shadow.create_sprite(0, 0);
+            w.bshadow->set_scale(2);
+        }
+        w.bshadow->set_x(w.boss.x - w.cam_x - 120 + sx);
+        w.bshadow->set_y(w.boss.y - 78 + sy);
+        w.bshadow->set_visible(w.boss.state != estate::DEAD);
     }
 
     // projectiles

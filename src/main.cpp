@@ -54,7 +54,7 @@ void gen_centered(bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>&
 int main()
 {
     bn::core::init();
-    bn::bg_palettes::set_transparent_color(bn::color(0, 0, 0));
+    bn::bg_palettes::set_transparent_color(bn::color(3, 3, 12));
 
     bn::sprite_text_generator text_generator(common::fixed_8x8_sprite_font);
     bn::vector<bn::sprite_ptr, 64> ui_sprites;
@@ -69,7 +69,7 @@ int main()
     {
         ui_sprites.clear();
         gen_centered(text_generator, ui_sprites, -44, "STREET OF PORTERIE");
-        gen_centered(text_generator, ui_sprites, -32, "BAGARRE AU LYCEE");
+        gen_centered(text_generator, ui_sprites, -32, "EN ROUTE POUR LES BURGERS");
         gen_centered(text_generator, ui_sprites, 0, "START : JOUER");
         gen_centered(text_generator, ui_sprites, 14, "A POING  B PIED");
         gen_centered(text_generator, ui_sprites, 26, "A+B SPECIAL");
@@ -81,9 +81,9 @@ int main()
     auto build_select = [&]()
     {
         ui_sprites.clear();
-        gen_centered(text_generator, ui_sprites, -50, "CHOISIS TON ELEVE");
+        gen_centered(text_generator, ui_sprites, -50, "CHOISIS TON HEROS");
         gen_centered(text_generator, ui_sprites, 30,
-                     w.hero_id ? "MARC : COSTAUD" : "LEA : RAPIDE");
+                     w.hero_id ? "OIZE : LENT ET FORT" : "NEWA : RAPIDE ET VIF");
         gen_centered(text_generator, ui_sprites, 42,
                      w.hero_id ? "FRAPPES ET VIE ++" : "VITESSE ++");
         gen_centered(text_generator, ui_sprites, 58, "GAUCHE/DROITE puis A");
@@ -115,7 +115,7 @@ int main()
             if(sel_h1)
             {
                 sel_h1->set_visible(w.hero_id == 0);
-                sel_h1->set_y(w.hero_id == 0 ? -6 : -6);
+                sel_h1->set_y(-6);
             }
             if(sel_h2)
             {
@@ -130,6 +130,7 @@ int main()
                 w.score = 0;
                 w.lives = 3;
                 w.continues = 2;
+                bn::bg_palettes::set_transparent_color(bn::color(0, 0, 0));
                 game::world_start(w);
                 sc = scene::PLAY;
             }
@@ -164,6 +165,7 @@ int main()
                         if(w.continues > 0)
                         {
                             sc = scene::GAMEOVER;
+                            bn::bg_palettes::set_transparent_color(bn::color(8, 2, 2));
                             continue_timer = 9 * 60;
                             ui_sprites.clear();
                             gen_centered(text_generator, ui_sprites, -30, "CONTINUE ?");
@@ -188,10 +190,11 @@ int main()
                     write_hiscore(w.score);
                     hiscore = read_hiscore();
                     sc = scene::WIN;
+                    bn::bg_palettes::set_transparent_color(bn::color(20, 10, 2));
                     ui_sprites.clear();
                     bn::string<20> fin = "SCORE ";
                     fin += bn::to_string<10>(w.score);
-                    gen_centered(text_generator, ui_sprites, -30, "LA GALETTE EST SAUVEE");
+                    gen_centered(text_generator, ui_sprites, -30, "LES BURGERS SONT SAUVES !");
                     gen_centered(text_generator, ui_sprites, -10, "VICTOIRE !");
                     gen_centered(text_generator, ui_sprites, 16, fin);
                     gen_centered(text_generator, ui_sprites, 40, "START : MENU");
@@ -217,6 +220,7 @@ int main()
                 --w.continues;
                 w.lives = 3;
                 ui_sprites.clear();
+                bn::bg_palettes::set_transparent_color(bn::color(0, 0, 0));
                 game::world_start(w);
                 sc = scene::PLAY;
             }
@@ -225,6 +229,7 @@ int main()
                 write_hiscore(w.score);
                 hiscore = read_hiscore();
                 ui_sprites.clear();
+                bn::bg_palettes::set_transparent_color(bn::color(3, 3, 12));
                 sc = scene::TITLE;
                 build_title();
             }
@@ -234,6 +239,7 @@ int main()
             if(bn::keypad::start_pressed())
             {
                 ui_sprites.clear();
+                bn::bg_palettes::set_transparent_color(bn::color(3, 3, 12));
                 sc = scene::TITLE;
                 build_title();
             }

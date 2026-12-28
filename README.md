@@ -6,17 +6,18 @@ dépôt Tools, et sur consoles portables rétro (TrimUI Smart Pro…).
 
 ## L'histoire
 
-La récré a tourné au chaos au lycée de Porterie. Un(e) élève traverse la cour,
-les couloirs puis la cantine pour récupérer la dernière part de galette,
-affrontant escouades de 6es survoltés, pions en permanence et trois boss :
-**Le Délégué**, **La CPE** et **Le Chef de cantine**.
+Envie de burgers ! Newa et Oize traversent le quartier de Porterie (Nantes)
+pour aller chercher leurs burgers : les quais de l'Erdre au couchant,
+le marché du Linot puis la rue des commerces. Sur le chemin : gamins en
+trottinette, vendeurs du marché, skateurs lanceurs de canettes, rugbymen
+et trois boss : **Le Rameur**, **La Marchande** et **Le Kebabier**.
 
 ## Contrôles
 
 - **Croix** : déplacement (x : avancer, y : profondeur de la rue)
 - **A** : coup de poing (chaîne en combo ×3, le 3e est un finisher)
 - **B** : coup de pied (longue portée, met à terre)
-- **A+B** : coup spécial tournoi de cartable — coûte 10 PV, touche tout autour
+- **A+B** : coup spécial tournoi de sac à burgers — coûte 10 PV, touche tout autour
 - **START** : valider / continuer
 
 ## Systèmes de jeu (niveau « studio »)
@@ -33,7 +34,9 @@ affrontant escouades de 6es survoltés, pions en permanence et trois boss :
   palettes 16 couleurs, caméra à avance monotone façon beat 'em up arcade.
 - **3 boss** à patterns télégraphiés et phases (charge, sifflet sonique, plateaux).
 - **Progression** : 3 vies, 2 continues avec compte à rebours, hi-score en SRAM.
-- **2 héros jouables** : Lea (rapide) et Marc (costaud : plus de PV, +50 % dégâts).
+- **2 héros jouables** : Newa (rapide et vif) et Oize (lent et fort :
+  plus de PV, +50 % dégâts), sprites 64x64 à 12 frames d'animation,
+  ombres portées et contours propres (rendu façon Final Fight One).
 - **Audio** : 3 musiques chiptune DMG (mod2gbt) + thème de boss + jingles
   victoire/défaite, 8 effets sonores maxmod.
 
