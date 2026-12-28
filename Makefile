@@ -2,6 +2,8 @@
 # TARGET is the name of the output.
 # BUILD is the directory where object files & intermediate files will be placed.
 # LIBBUTANO is the main directory of butano library (https://github.com/GValiente/butano).
+# AUDIOBACKEND specifies the backend used for audio playback. Supported backends: maxmod, aas, null.
+# DMGAUDIOBACKEND specifies the backend used for DMG audio playback. Supported backends: default, null.
 #---------------------------------------------------------------------------------------------------------------------
 TARGET      :=  street_of_porterie
 BUILD       :=  build
@@ -18,10 +20,10 @@ GRAPHICS    :=  graphics
 AUDIO       :=  audio
 AUDIOBACKEND :=  maxmod
 AUDIOTOOL       :=
-DMGAUDIO    :=
-DMGAUDIOBACKEND :=  null
+DMGAUDIO    :=  dmg_audio
+DMGAUDIOBACKEND :=  default
 ROMTITLE    :=  PORTERIE
-ROMCODE     :=  BSPT
+ROMCODE     :=  SOPR
 USERFLAGS   :=
 USERCXXFLAGS    :=
 USERASFLAGS :=
