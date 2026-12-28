@@ -85,8 +85,10 @@ struct level_def
     const char* title;
     const char* subtitle;
     // 4 vagues ; -1 = fin des vagues (boss)
-    signed char waves[4][7];  // [vague][slot] : -1 rien, sinon ekind (boss interdits)
+    signed char waves[6][7];  // [vague][slot] : -1 rien, sinon ekind (boss interdits)
     ekind boss;
+    const char* boss_name;
+    const char* boss_line;
 };
 
 inline const level_def& level_def_of(int level_index)
@@ -95,11 +97,14 @@ inline const level_def& level_def_of(int level_index)
         { // Niveau 1 : la cour
             &bn::regular_bg_items::cour_far, &bn::regular_bg_items::cour_near,
             &bn::dmg_music_items::cour, "NIVEAU 1", "LES QUAIS DE L'ERDRE",
-            { { 0, 0, -1, -1, -1, -1, -1 },      // 2 fonceurs
-              { 0, 0, 0, -1, -1, -1, -1 },      // 3 fonceurs
-              { 0, 0, 1, -1, -1, -1, -1 },      // 2 fonceurs + defenseur
-              { 0, 1, 1, 0, -1, -1, -1 } },     // mixte
-            ekind::BOSS_DELEGUE
+            { { 0, 0, -1, -1, -1, -1, -1 },
+              { 0, 0, 0, -1, -1, -1, -1 },
+              { 0, 0, 1, -1, -1, -1, -1 },
+              { 0, 0, 1, -1, -1, -1, -1 },
+              { 0, 1, 1, -1, -1, -1, -1 },
+              { 0, 0, 0, 1, -1, -1, -1 } },
+            ekind::BOSS_DELEGUE,
+            "LE RAMEUR", "CES QUAIS SONT A MOI !" 
         },
         { // Niveau 2 : les couloirs
             &bn::regular_bg_items::couloir_far, &bn::regular_bg_items::couloir_near,
@@ -107,8 +112,11 @@ inline const level_def& level_def_of(int level_index)
             { { 0, 0, 2, -1, -1, -1, -1 },
               { 1, 2, 2, -1, -1, -1, -1 },
               { 0, 0, 3, 2, -1, -1, -1 },
+              { 1, 3, 2, -1, -1, -1, -1 },
+              { 0, 3, 3, 2, -1, -1, -1 },
               { 1, 3, 2, 2, -1, -1, -1 } },
-            ekind::BOSS_CPE
+            ekind::BOSS_CPE,
+            "LA MARCHANDE", "PERSONNE PASSE SANS PAYER !" 
         },
         { // Niveau 3 : la cantine
             &bn::regular_bg_items::cantine_far, &bn::regular_bg_items::cantine_near,
@@ -116,8 +124,11 @@ inline const level_def& level_def_of(int level_index)
             { { 2, 2, 3, -1, -1, -1, -1 },
               { 0, 3, 3, 2, -1, -1, -1 },
               { 1, 2, 3, 0, 0, -1, -1 },
-              { 3, 3, 2, 2, 1, -1, -1 } },
-            ekind::BOSS_CHEF
+              { 3, 3, 2, 2, -1, -1, -1 },
+              { 0, 3, 2, 1, -1, -1, -1 },
+              { 3, 3, 3, 2, 1, -1, -1 } },
+            ekind::BOSS_CHEF,
+            "LE KEBABIER", "PAS DE BURGER POUR TOI !" 
         }
     };
     return defs[level_index];
