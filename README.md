@@ -1,56 +1,71 @@
-# Street of Porterie — beat 'em up procédural pour Game Boy Advance
+# Street of Porterie — beat 'em up GBA professionnel
 
-Homebrew GBA écrit en C++ avec le moteur [Butano](https://github.com/GValiente/butano),
-jouable sur émulateur (mGBA, RetroArch) et sur consoles portables rétro
-(TrimUI Smart Pro via RetroArch/mGBA, etc.).
+Homebrew Game Boy Advance en C++ (moteur [Butano](https://github.com/GValiente/butano)),
+jouable sur émulateur (mGBA, RetroArch), dans le navigateur via la page EmulatorJS du
+dépôt Tools, et sur consoles portables rétro (TrimUI Smart Pro…).
 
-## Principe du jeu
+## L'histoire
 
-Vous êtes un justicier de rue affrontant des vagues de voyous **générées
-procéduralement** : nombre d'ennemis, points de vie, vitesse, dégâts et côtés
-d'apparition varient à chaque vague selon un algorithme déterministe.
+La récré a tourné au chaos au lycée de Porterie. Un(e) élève traverse la cour,
+les couloirs puis la cantine pour récupérer la dernière part de galette,
+affrontant escouades de 6es survoltés, pions en permanence et trois boss :
+**Le Délégué**, **La CPE** et **Le Chef de cantine**.
 
-- **Croix directionnelle** : se déplacer (x : avancer, y : profondeur de la rue)
-- **A** : coup de poing
-- **B** : coup de pied (portée plus longue)
-- **START** : lancer la partie / recommencer
+## Contrôles
 
-Chaque vague nettoyée soigne un peu le héros (+15 HP). Le score augmente de
-100 par ennemi mis KO. Combat en 2.5D : les coups ne portent que si l'ennemi
-est à votre profondeur dans la rue.
+- **Croix** : déplacement (x : avancer, y : profondeur de la rue)
+- **A** : coup de poing (chaîne en combo ×3, le 3e est un finisher)
+- **B** : coup de pied (longue portée, met à terre)
+- **A+B** : coup spécial tournoi de cartable — coûte 10 PV, touche tout autour
+- **START** : valider / continuer
+
+## Systèmes de jeu (niveau « studio »)
+
+- **Escouades** : 2 attaquants actifs maximum, les autres tournent autour du joueur
+  (modèle Streets of Rage 2) ; poursuite télégraphiée avant chaque attaque.
+- **4 types d'ennemis** : fonceur, défenseur (pare le premier coup), lanceur
+  (projets de papier, garde distance), costaud (super-armure, frappes lourdes).
+- **Saisie/projection** : un ennemi presque KO attrapé d'un coup de poing est
+  projeté et balaie ses collègues.
+- **Game feel** : hit stop à l'impact, recul, invincibilité clignotante,
+  secousse d'écran, étoiles d'impact.
+- **3 niveaux parallaxe** (cour / couloirs / cantine) à 2 couches défilantes,
+  palettes 16 couleurs, caméra à avance monotone façon beat 'em up arcade.
+- **3 boss** à patterns télégraphiés et phases (charge, sifflet sonique, plateaux).
+- **Progression** : 3 vies, 2 continues avec compte à rebours, hi-score en SRAM.
+- **2 héros jouables** : Lea (rapide) et Marc (costaud : plus de PV, +50 % dégâts).
+- **Audio** : 3 musiques chiptune DMG (mod2gbt) + thème de boss + jingles
+  victoire/défaite, 8 effets sonores maxmod.
 
 ## Compiler
 
-Prérequis :
-
-1. [devkitPro](https://devkitpro.org/) avec le paquet `gba-dev`
-   (devkitARM + grit + mmutil), variables `DEVKITPRO`/`DEVKITARM` définies.
-2. Python 3 avec Pillow (uniquement pour regénérer les assets).
-3. Cloner [Butano](https://github.com/GValiente/butano) dans le dossier
-   parent : `../butano`.
+Prérequis : [devkitPro](https://devkitpro.org/) (`gba-dev`), Python 3 + Pillow,
+et le clone de [Butano](https://github.com/GValiente/butano) dans `../butano`.
 
 ```bash
 make -j8
 ```
 
-Produit `street_of_porterie.gba` (~150 Ko), ROM valide corrigée par `gbafix`.
+Produit `street_of_porterie.gba` (~270 Ko).
 
 ## Regénérer les assets
 
-- `tools_gen_assets.py` : sprites du héros et des ennemis (pixel-art 32x32,
-  4 poses chacun) + effets sonores (punch, KO, blessé, vague) en `.wav`.
-- `tools_gen_street.py` : décor de rue procédural 256x256, palette 16 couleurs
-  maîtrisée (l'index 0 est réservé à la transparence).
-- Police : `common_fixed_8x8_font` du projet Butano (exemples).
+- `tools_gen_characters.py` — sprites héros (8 poses), ennemis (6 poses), boss 64x64,
+  projectiles, étoiles d'impact, cœurs et barres de vie.
+- `tools_gen_stages.py` — 3 niveaux × 2 couches de parallaxe, palettes maîtrisées
+  (index 0 réservé à la transparence).
+- `tools_gen_music.py` — 6 morceaux MOD 4 canaux (convertis par mod2gbt).
+- `tools_gen_sfx.py` — 8 SFX .wav synthétisés.
+- Police : `common_fixed_8x8_font` (exemples Butano).
 
-## Structure
+## Architecture du code
 
-- `src/main.cpp` — tout le jeu : machine à états (titre, combat, game over),
-  génération procédurale des vagues, IA ennemie, HUD.
-- `graphics/` — BMP 16 couleurs + fichiers de configuration grit (`.json`).
-- `audio/` — SFX `.wav` convertis par mmutil (backend maxmod).
+- `src/data.hpp` — données pures : stats d'ennemis, tables de vagues, définitions
+  de niveaux (données séparées de la logique).
+- `src/world.hpp/.cpp` — machine à états joueur/ennemis/boss, escouades,
+  projectiles, phases de niveau, rendu et HUD.
+- `src/main.cpp` — scènes (titre, sélection, jeu, continue, victoire), SRAM.
 
 ## Installation sur TrimUI Smart Pro
 
-Copier `street_of_porterie.gba` dans le dossier des ROMs GBA (`roms/gba` selon la
-firmware), puis lancer via RetroArch (cœur mGBA ou gpSP).
+Copier `street_of_porterie.gba` dans `roms/gba` et lancer via RetroArch (mGBA).
