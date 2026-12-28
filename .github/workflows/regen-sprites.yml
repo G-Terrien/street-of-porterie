@@ -1,4 +1,4 @@
-name: Régénérer les sprites
+name: Régénérer les graphismes
 
 on:
   workflow_dispatch:
@@ -18,12 +18,14 @@ jobs:
       - name: Dépendances
         run: pip install pillow
 
-      - name: Générer les sprites
-        run: python tools_gen_characters.py
+      - name: Générer les sprites et les décors
+        run: |
+          python tools_gen_characters.py
+          python tools_gen_stages.py
         env:
           PORTERIE_GRAPHICS: ${{ github.workspace }}/graphics
 
-      - name: Committer les sprites modifiés
+      - name: Committer les graphismes modifiés
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -31,6 +33,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Aucun changement à committer."
           else
-            git commit -m "assets: régénération des sprites (générateur v4)"
+            git commit -m "assets: régénération des sprites et décors"
             git push
           fi

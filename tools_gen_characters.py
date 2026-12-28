@@ -298,13 +298,21 @@ def draw_arm(p, sh, elb, hnd, look, fist=True, big=False):
     if fist:
         r = 3 if big else 2
         p.rrect(hnd[0] - r, hnd[1] - r, hnd[0] + r, hnd[1] + r, fi, r=1)
+        if look.get("glove_pad"):                     # bande des gants de boxe
+            p.plain(hnd[0] - r, hnd[1] + r - 1, hnd[0] + r, hnd[1] + r, look["glove_pad"])
 
 
 def draw_leg(p, hip, knee, ank, look, boot_h=4):
-    """Jambe : cuisse, mollet, bottine (le bas de la semelle = ank.y + boot_h)."""
+    """Jambe : cuisse, mollet, bottine (le bas de la semelle = ank.y + boot_h).
+    look["shorts"] : short + mollets nus (pieds nus si boots = peau)."""
     PA, BO = look["pants"], look["boots"]
     p.limb([hip, knee], 5, PA)
-    p.limb([knee, ank], 4, PA)
+    if look.get("shorts"):
+        mid = (knee[0], (knee[1] + ank[1]) // 2)
+        p.limb([knee, mid], 4, look["skin"])
+        p.limb([mid, ank], 4, look["skin"])
+    else:
+        p.limb([knee, ank], 4, PA)
     ax, ay = ank
     p.rrect(ax - 3, ay, ax + 3, ay + boot_h, BO, r=1)
     p.plain(ax - 3, ay + boot_h, ax + 3, ay + boot_h, dark(BO))  # semelle
@@ -327,6 +335,8 @@ def draw_torso(p, cx, top, bot, w, look):
     else:
         p.dither(cx - hw + 2, top + 5, cx + hw - 2, bot - 3, light(col), step=3)
         p.plain(cx - hw + 1, top, cx + hw - 1, top + 1, dark(col))   # col
+        if look.get("shirt"):                        # tee-shirt sous la veste
+            p.plain(cx - 3, top + 1, cx + 3, top + 3, look["shirt"])
         EM = look.get("emblem")
         if EM and look.get("dino"):                # T-rex + crâne (Newa)
             p.plain(cx - 3, top + 3, cx + 2, top + 5, WHITE)
@@ -374,7 +384,7 @@ LEGS = {
 }
 # bras : (épaule, coude, main) avant / arrière — épaule y=16
 ARMS = {
-    "guard":  (((29, 16), (32, 20), (31, 24)), ((19, 16), (17, 21), (18, 25))),
+    "guard":  (((29, 16), (31, 21), (30, 17)), ((19, 16), (17, 21), (18, 17))),
     "walkA":  (((29, 16), (31, 21), (30, 26)), ((19, 16), (17, 20), (16, 24))),
     "walkB":  (((29, 16), (27, 21), (26, 25)), ((19, 16), (21, 20), (22, 24))),
     "windup": (((29, 16), (25, 18), (27, 13)), ((19, 16), (21, 21), (22, 25))),
@@ -443,7 +453,12 @@ def hero48(look):
         # ---- jambes
         if kick:
             draw_leg(p, (22, 30), (21, 37), (21, 43), look)          # appui
-            p.limb([(27, 30), (33, 27), (38, 24)], 5, look["pants"])  # jambe tendue
+            kl = [(27, 30), (33, 27), (38, 24)]                      # jambe tendue
+            if look.get("shorts"):
+                p.limb([kl[0], kl[1]], 5, look["pants"])
+                p.limb([kl[1], kl[2]], 5, look["skin"])
+            else:
+                p.limb(kl, 5, look["pants"])
             p.rrect(37, 21, 43, 26, look["boots"], r=1)               # pied
             p.plain(37, 25, 43, 26, dark(look["boots"]))
         else:
@@ -787,14 +802,15 @@ def tray16():
 if __name__ == "__main__":
     os.makedirs(OUTDIR, exist_ok=True)
 
-    # Newa : pull marine à dinosaure, bonnet rouge (hero1)
+    # Newa : veste marine à dinosaure (motif vert/rouge), tee-shirt vert,
+    #         short beige, pieds nus, bonnet rouge (hero1, ref. planche 30373)
     newa = dict(hair=(139, 90, 43), skin=(244, 205, 168), torso=(30, 42, 74),
-                pants=(224, 208, 164), boots=(212, 162, 122), emblem=(72, 176, 82),
-                dino=True, hem=True, hat=(198, 42, 46))
-    # Oize : torse nu, short camo, gants de boxe (hero2)
+                pants=(224, 208, 164), boots=(244, 205, 168), emblem=(72, 176, 82),
+                dino=True, hat=(198, 42, 46), shorts=True, shirt=(45, 90, 60))
+    # Oize : torse nu, short camo, gants de boxe blancs à bande noire (hero2, ref. 30374)
     oize = dict(hair=(55, 38, 28), skin=(245, 195, 155), torso=(245, 195, 155),
                 pants=(70, 115, 65), boots=(212, 162, 122), skin_top=True,
-                spiky=True, big=True, glove=(240, 238, 230))
+                spiky=True, big=True, glove=(240, 238, 230), glove_pad=(40, 40, 45))
 
     sheet(pad64(hero48(newa)), f"{OUTDIR}/hero1.bmp", 64)
     sheet(pad64(hero48(oize)), f"{OUTDIR}/hero2.bmp", 64)
