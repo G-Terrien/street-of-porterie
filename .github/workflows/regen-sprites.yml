@@ -1,0 +1,36 @@
+name: Régénérer les sprites
+
+on:
+  workflow_dispatch:
+
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Dépendances
+        run: pip install pillow
+
+      - name: Générer les sprites
+        run: python tools_gen_characters.py
+        env:
+          PORTERIE_GRAPHICS: ${{ github.workspace }}/graphics
+
+      - name: Committer les sprites modifiés
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add graphics/*.bmp graphics/*.json
+          if git diff --cached --quiet; then
+            echo "Aucun changement à committer."
+          else
+            git commit -m "assets: régénération des sprites (générateur v4)"
+            git push
+          fi
