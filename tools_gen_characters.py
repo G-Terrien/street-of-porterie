@@ -247,10 +247,22 @@ def hero48(look):
             else:
                 R(x0, top, x0 + tw, 30, TO, tones=3)
                 p.dither(x0 + 2, top + 6, x0 + tw - 2, 27, light(TO), step=3)
-                if EM:   # dinosaure / emblème
+                if EM and look.get("dino"):   # T-rex + crâne (Newa)
+                    p.plain(cxh - 3, top + 3, cxh + 3, top + 5, WHITE)   # crâne
+                    p.px(cxh - 2, top + 4, EM)                            # œil vert
+                    p.px(cxh + 2, top + 4, EM)
+                    p.plain(cxh - 4, top + 7, cxh + 3, top + 11, EM)     # corps dino
+                    p.plain(cxh - 2, top + 8, cxh, top + 10, light(EM))
+                    p.plain(cxh + 2, top + 11, cxh + 4, top + 12, EM)    # queue
+                    p.plain(cxh - 4, top + 11, cxh - 1, top + 12, (208, 48, 52))  # gueule rouge
+                elif EM:   # emblème simple
                     p.plain(cxh - 4, top + 4, cxh + 3, top + 8, EM)
                     p.plain(cxh - 2, top + 5, cxh - 1, top + 8, light(EM))
                     p.plain(cxh + 1, top + 3, cxh + 4, top + 5, EM)   # tête dino
+            if look.get("hem"):       # liseré rouge à pois blancs (bas du pull)
+                p.plain(x0 + 1, 28, x0 + tw - 1, 30, (198, 42, 46))
+                for hx in range(x0 + 2, x0 + tw - 2, 4):
+                    p.px(hx, 29, WHITE)
             if look.get("pattern"):    # motif du short visible
                 p.px(x0 + 3, 27, (225, 70, 70)); p.px(x0 + 8, 28, (90, 190, 100))
                 p.px(x0 + 13, 27, (90, 190, 100)); p.px(x0 + 18, 28, (225, 70, 70))
@@ -512,9 +524,9 @@ def impact16x3():
 # ============================================================ looks
 if __name__ == "__main__":
     # Newa : pull marine à dinosaure, bonnet rouge (hero1)
-    newa = dict(hair=(150, 110, 70), skin=(235, 190, 150), torso=(45, 60, 110),
-                pants=(90, 95, 115), boots=(235, 235, 240), hat=(200, 55, 50),
-                emblem=(90, 190, 100))
+    newa = dict(hair=(139, 90, 43), skin=(244, 205, 168), torso=(30, 42, 74),
+                pants=(224, 208, 164), boots=(212, 162, 122), emblem=(72, 176, 82),
+                dino=True, hem=True)
     # Oize : torse nu, short à motif (hero2)
     oize = dict(hair=(90, 60, 40), skin=(225, 175, 130), torso=(225, 175, 130),
                 pants=(60, 120, 90), boots=(200, 200, 210), skin_top=True,
