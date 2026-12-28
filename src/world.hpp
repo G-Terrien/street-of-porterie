@@ -43,8 +43,8 @@ struct entity
     bool guard_ready = false;
     int orbit_side = 1;
     bn::optional<bn::sprite_ptr> sprite;
+    bn::optional<bn::sprite_ptr> shadow;
 };
-
 struct projectile
 {
     bn::fixed x, y, vx, vy;
@@ -85,10 +85,12 @@ struct world
     int combo_window = 0;
     int combo_step = 0;
     bn::optional<bn::sprite_ptr> psprite;
+    bn::optional<bn::sprite_ptr> pshadow;
     entity* grabbed = nullptr;
 
     bn::vector<entity, 10> enemies;
     entity boss;
+    bn::optional<bn::sprite_ptr> bshadow;
     bool boss_active = false;
     int boss_hit_flash = 0;
 

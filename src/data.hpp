@@ -30,8 +30,8 @@ namespace sp = bn::sprite_items;
 
 namespace game
 {
-constexpr int player_max_hp_h1 = 90;   // Léa : rapide
-constexpr int player_max_hp_h2 = 120;  // Marc : costaud
+constexpr int player_max_hp_h1 = 90;   // Newa : rapide
+constexpr int player_max_hp_h2 = 120;  // Oize : costaud
 constexpr bn::fixed player_speed_h1 = 1.9;
 constexpr bn::fixed player_speed_h2 = 1.4;
 
@@ -94,7 +94,7 @@ inline const level_def& level_def_of(int level_index)
     static constexpr level_def defs[] = {
         { // Niveau 1 : la cour
             &bn::regular_bg_items::cour_far, &bn::regular_bg_items::cour_near,
-            &bn::dmg_music_items::cour, "NIVEAU 1", "LA COUR",
+            &bn::dmg_music_items::cour, "NIVEAU 1", "LES QUAIS DE L'ERDRE",
             { { 0, 0, -1, -1, -1, -1, -1 },      // 2 fonceurs
               { 0, 0, 0, -1, -1, -1, -1 },      // 3 fonceurs
               { 0, 0, 1, -1, -1, -1, -1 },      // 2 fonceurs + defenseur
@@ -103,7 +103,7 @@ inline const level_def& level_def_of(int level_index)
         },
         { // Niveau 2 : les couloirs
             &bn::regular_bg_items::couloir_far, &bn::regular_bg_items::couloir_near,
-            &bn::dmg_music_items::couloir, "NIVEAU 2", "LES COULOIRS",
+            &bn::dmg_music_items::couloir, "NIVEAU 2", "LE MARCHE",
             { { 0, 0, 2, -1, -1, -1, -1 },
               { 1, 2, 2, -1, -1, -1, -1 },
               { 0, 0, 3, 2, -1, -1, -1 },
@@ -112,7 +112,7 @@ inline const level_def& level_def_of(int level_index)
         },
         { // Niveau 3 : la cantine
             &bn::regular_bg_items::cantine_far, &bn::regular_bg_items::cantine_near,
-            &bn::dmg_music_items::cantine, "NIVEAU 3", "LA CANTINE",
+            &bn::dmg_music_items::cantine, "NIVEAU 3", "LA RUE DES COMMERCES",
             { { 2, 2, 3, -1, -1, -1, -1 },
               { 0, 3, 3, 2, -1, -1, -1 },
               { 1, 2, 3, 0, 0, -1, -1 },
