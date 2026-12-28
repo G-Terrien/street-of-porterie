@@ -10,6 +10,7 @@
 #include "bn_sprite_items_tray.h"
 #include "bn_sprite_items_impact.h"
 #include "bn_sprite_items_shadow.h"
+#include "bn_sprite_items_burger.h"
 #include "bn_sprite_items_heart.h"
 #include "bn_sprite_items_hpbar.h"
 #include "bn_sprite_items_hpbar_gold.h"
@@ -115,6 +116,14 @@ void kill_entity(world& w, entity& e, const enemy_def& d)
     w.score += d.score;
     bn::sound_items::sfx_ko.play();
     spawn_fx(w, e.x, e.y - 16);
+    if(! w.pickups.full() && w.rng.get_int(100) < 22)
+    {
+        pickup pk;
+        pk.x = e.x;
+        pk.y = e.y;
+        pk.sprite = bn::sprite_items::burger.create_sprite(0, 0);
+        w.pickups.push_back(pk);
+    }
 }
 
 void damage_enemy(world& w, entity& e, int dmg, int dir, bool knockdown)
@@ -895,6 +904,9 @@ void world_start(world& w)
     w.enemies.clear();
     w.projectiles.clear();
     w.fxs.clear();
+    w.pickups.clear();
+    w.wave_delay = 0;
+    w.time_left = 240 * 60;
     w.boss_active = false;
     if(w.boss.sprite)
     {
@@ -962,6 +974,14 @@ void world_clear(world& w)
         }
     }
     w.fxs.clear();
+    for(pickup& pk : w.pickups)
+    {
+        if(pk.sprite)
+        {
+            pk.sprite.reset();
+        }
+    }
+    w.pickups.clear();
     w.far_bg.reset();
     w.near_bg.reset();
     bn::dmg_music::stop();
@@ -996,15 +1016,26 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
     case wphase::WAVES:
         if(all_dead(w))
         {
-            if(w.wave_idx < 4)
+            if(w.wave_idx < 6)
             {
-                spawn_wave(w);
+                if(w.wave_delay == 0)
+                {
+                    w.wave_delay = 80;   // "GO ->" clignote pendant la pause
+                }
+                else if(--w.wave_delay == 0)
+                {
+                    spawn_wave(w);
+                }
             }
             else
             {
                 w.phase_ = wphase::BOSS_INTRO;
-                w.phase_timer = 70;
+                w.phase_timer = 140;
             }
+        }
+        else
+        {
+            w.wave_delay = 0;
         }
         break;
     case wphase::BOSS_INTRO:
@@ -1019,6 +1050,7 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         {
             w.phase_ = wphase::CLEAR;
             w.phase_timer = 170;
+            w.score += (w.time_left / 60) * 10;  // bonus temps
             bn::dmg_music::stop();
             bn::dmg_music::play(bn::dmg_music_items::win, 1, false);
         }
@@ -1032,6 +1064,20 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         break;
     default:
         break;
+    }
+
+    if(w.time_left > 0)
+    {
+        --w.time_left;
+    }
+    else if(! w.player_dead && w.pstate_ != pstate::DOWN)
+    {
+        w.php = 0;
+        w.pstate_ = pstate::DOWN;
+        w.ptimer = 60;
+        w.player_dead = true;
+        bn::dmg_music::stop();
+        bn::dmg_music::play(bn::dmg_music_items::lose, 1, false);
     }
 
     if(! w.player_dead)
@@ -1069,6 +1115,27 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
     }
     projectiles_update(w);
 
+    for(pickup& pk : w.pickups)
+    {
+        if(! pk.sprite)
+        {
+            continue;
+        }
+        if(bn::abs(pk.x - w.px) < 14 && bn::abs(pk.y - w.py) < 12)
+        {
+            w.php = bn::min(w.php + 30, hero_max_hp(w));
+            bn::sound_items::sfx_whistle.play();
+            pk.sprite.reset();
+        }
+    }
+    for(int i = w.pickups.size() - 1; i >= 0; --i)
+    {
+        if(! w.pickups[i].sprite)
+        {
+            w.pickups.erase(w.pickups.begin() + i);
+        }
+    }
+
     // fx
     for(fxe& f : w.fxs)
     {
@@ -1079,8 +1146,9 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         }
     }
 
-    // caméra amortie à avance monotone (jamais de retour en arrière)
-    int target = w.px.integer() - 120;
+    // caméra amortie à avance monotone, verrouillée pendant les vagues
+    bool wave_active = w.phase_ == wphase::WAVES && ! all_dead(w);
+    int target = wave_active ? w.cam_x : (w.px.integer() - 120);
     w.cam_x = bn::max(w.cam_x, (w.cam_x * 3 + target + 2) / 4);
 }
 
@@ -1115,15 +1183,19 @@ void world_draw(world& w)
     {
     case pstate::IDLE: pframe = (w.frames / 24) % 2; break;
     case pstate::WALK: pframe = 2 + ((w.frames / 6) % 4); break;
-    case pstate::ATK1: pframe = 6; break;
+    case pstate::ATK1:   // windup -> impact -> recover
+        pframe = w.ptimer > 11 ? 6 : (w.ptimer > 8 ? 7 : 8); break;
     case pstate::ATK2:
-    case pstate::ATK3: pframe = 7; break;
-    case pstate::KICK: pframe = 8; break;
-    case pstate::HURT: pframe = 9; break;
-    case pstate::DOWN: pframe = 11; break;
+        pframe = w.ptimer > 11 ? 6 : (w.ptimer > 8 ? 9 : 8); break;
+    case pstate::ATK3:
+        pframe = w.ptimer > 15 ? 6 : (w.ptimer > 8 ? 10 : 8); break;
+    case pstate::KICK:
+        pframe = w.ptimer > 15 ? 11 : (w.ptimer > 8 ? 12 : 8); break;
+    case pstate::HURT: pframe = 13; break;
+    case pstate::DOWN: pframe = 15; break;
+    case pstate::SPECIAL: pframe = 14; break;
     case pstate::GRAB:
-    case pstate::THROW:
-    case pstate::SPECIAL: pframe = 10; break;
+    case pstate::THROW: pframe = 10; break;
     default: pframe = 0; break;
     }
     set_frame(w.psprite, hi, pframe);
@@ -1152,12 +1224,12 @@ void world_draw(world& w)
         switch(e.state)
         {
         case estate::ORBIT: frame = 1 + ((w.frames / 7) % 3); break;
-        case estate::WINDUP: frame = (e.kind == ekind::DEFENSEUR) ? 7 : 5; break;
+        case estate::WINDUP: frame = 4; break;
         case estate::STRIKE: frame = 5; break;
         case estate::HURT:
+        case estate::GRABBED: frame = 6; break;
         case estate::DOWN:
-        case estate::GRABBED:
-        case estate::FLYING: frame = 6; break;
+        case estate::FLYING: frame = 7; break;
         default: frame = 0; break;
         }
         set_frame(e.sprite, *d.item, frame);
@@ -1191,11 +1263,11 @@ void world_draw(world& w)
         }
         else if(w.boss_pattern == 3)
         {
-            frame = 1;
+            frame = 4;
         }
         else
         {
-            frame = 4 + ((w.frames / 8) % 2);
+            frame = ((w.frames / 8) % 2) ? 5 : 1;
         }
         set_frame(w.boss.sprite, *d.item, frame);
         w.boss.sprite->set_x(w.boss.x - w.cam_x - 120 + sx);
@@ -1235,6 +1307,17 @@ void world_draw(world& w)
         {
             w.projectiles.erase(w.projectiles.begin() + i);
         }
+    }
+
+    // pickups
+    for(pickup& pk : w.pickups)
+    {
+        if(! pk.sprite)
+        {
+            continue;
+        }
+        pk.sprite->set_x(pk.x - w.cam_x - 120 + sx);
+        pk.sprite->set_y(pk.y - 16 - 80 + sy);
     }
 
     // fx
@@ -1289,6 +1372,13 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
     tg.generate(116, -70, score_txt, out);
     tg.set_left_alignment();
 
+    // chrono
+    bn::string<16> time_txt = "TEMPS ";
+    time_txt += bn::to_string<4>(w.time_left / 60);
+    tg.set_center_alignment();
+    tg.generate(0, -70, time_txt, out);
+    tg.set_left_alignment();
+
     // annonces de phase
     const level_def& lv = level_def_of(w.level);
     if(w.phase_ == wphase::INTRO)
@@ -1298,12 +1388,30 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
         tg.generate(0, -8, lv.subtitle, out);
         tg.set_left_alignment();
     }
-    else if(w.phase_ == wphase::BOSS_INTRO ||
-            (w.phase_ == wphase::BOSS && w.boss.state != estate::DEAD &&
-             (w.frames / 16) % 2 == 0))
+    else if(w.phase_ == wphase::WAVES && w.wave_delay > 0 &&
+            (w.frames / 8) % 2 == 0)
     {
         tg.set_center_alignment();
-        tg.generate(0, -20, "ATTENTION !", out);
+        tg.generate(100, 40, "GO", out);
+        tg.set_left_alignment();
+    }
+    else if(w.phase_ == wphase::BOSS_INTRO)
+    {
+        tg.set_center_alignment();
+        tg.generate(0, -30, lv.boss_name, out);
+        tg.generate(0, -18, lv.boss_line, out);
+        if((w.frames / 8) % 2 == 0)
+        {
+            tg.generate(0, 4, "ATTENTION !", out);
+        }
+        tg.set_left_alignment();
+    }
+    else if(w.phase_ == wphase::CLEAR)
+    {
+        tg.set_center_alignment();
+        bn::string<20> bonus = "BONUS TEMPS +";
+        bonus += bn::to_string<8>((w.time_left / 60) * 10);
+        tg.generate(0, -18, bonus, out);
         tg.set_left_alignment();
     }
 

@@ -53,6 +53,12 @@ struct projectile
     bn::optional<bn::sprite_ptr> sprite;
 };
 
+struct pickup
+{
+    bn::fixed x, y;
+    bn::optional<bn::sprite_ptr> sprite;
+};
+
 struct fxe
 {
     bn::fixed x, y;
@@ -96,6 +102,7 @@ struct world
 
     bn::vector<projectile, 6> projectiles;
     bn::vector<fxe, 6> fxs;
+    bn::vector<pickup, 4> pickups;
 
     bn::random rng;
     int frames = 0;
@@ -106,6 +113,8 @@ struct world
     wphase phase_ = wphase::INTRO;
     int phase_timer = 0;
     int wave_idx = 0;
+    int wave_delay = 0;
+    int time_left = 0;
     int boss_pattern = 0;
     int boss_ptimer = 0;
     int boss_summoned = 0;

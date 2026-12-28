@@ -1,44 +1,98 @@
-"""Sprites v2 de Street of Porterie — rendu type Final Fight One, budget 16 couleurs.
-Héros 48x48 (12 frames), ennemis 48x48 (8 frames), boss 64x64 (6 frames).
-Contour global + 2 tons par matériau, réutilisation stricte des couleurs.
+"""Sprites v3 de Street of Porterie — pixel art procédural riche, budget 16 couleurs.
+Héros : art 48x48 (16 frames) centré dans frames 64x64 ; ennemis 8 frames, boss 6.
+Rendu : contour global, 3 tons par matériau (base/light/dark), dithering,
+visages (yeux/sourcils), plis de vêtements, smears d'impact sur les attaques.
 """
+import json
 import os
 from PIL import Image, ImageDraw
 
 OUTDIR = "/workspace/porterie/graphics"
-GLOBAL_OUTLINE = (24, 20, 30)          # contour unique partagé
+GLOBAL_OUTLINE = (24, 20, 30)
 WHITE = (245, 245, 245)
 
-def light(base):
-    return tuple(min(c + 55, 255) for c in base)
+def light(base, k=55):
+    return tuple(min(c + k, 255) for c in base)
 
-def dark(base):
-    return tuple(max(c - 45, 0) for c in base)
+def dark(base, k=45):
+    return tuple(max(c - k, 0) for c in base)
 
 class Pen:
+    """Peintre pixel : blocs ombrés avec contour global et liserés."""
     def __init__(self, w, h):
         self.im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.im)
-    def block(self, x0, y0, x1, y1, base, use_light=False):
-        """Contour global + base (+ liseré clair sur demande)."""
-        c = base + (255,)
-        l = light(base) + (255,) if use_light else c
-        o = GLOBAL_OUTLINE + (255,)
+
+    def _o(self):
+        return GLOBAL_OUTLINE + (255,)
+
+    def block(self, x0, y0, x1, y1, base, tones=3):
+        """Bloc : contour + base + highlight haut + ombre bas/droite."""
+        if x1 < x0 or y1 < y0:
+            return
+        o = self._o()
+        b = base + (255,)
+        lt = light(base) + (255,)
+        dk = dark(base) + (255,)
         self.d.rectangle((x0, y0, x1, y1), fill=o)
-        self.d.rectangle((x0 + 1, y0 + 1, x1 - 1, y1 - 1), fill=c)
-        if y1 - y0 >= 4:
-            self.d.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + 2), fill=l)
+        if x1 - x0 >= 2 and y1 - y0 >= 2:
+            self.d.rectangle((x0 + 1, y0 + 1, x1 - 1, y1 - 1), fill=b)
+        if tones >= 2 and y1 - y0 >= 4:
+            self.d.rectangle((x0 + 1, y0 + 1, x1 - 1, y0 + 2), fill=lt)
+        if tones >= 3 and y1 - y0 >= 6:
+            self.d.rectangle((x0 + 1, y1 - 2, x1 - 1, y1 - 1), fill=dk)
+            if x1 - x0 >= 6:
+                self.d.rectangle((x1 - 2, y0 + 2, x1 - 1, y1 - 2), fill=dk)
+
     def plain(self, x0, y0, x1, y1, col):
+        if x1 < x0:
+            x0, x1 = x1, x0
         self.d.rectangle((x0, y0, x1, y1), fill=tuple(col) + (255,))
+
     def px(self, x, y, col):
         self.plain(x, y, x, y, col)
 
-def finalize(im, path):
+    def dither(self, x0, y0, x1, y1, col, step=2):
+        c = tuple(col) + (255,)
+        for y in range(y0, y1 + 1):
+            for x in range(x0 + (y % step), x1 + 1, step):
+                self.d.rectangle((x, y, x, y), fill=c)
+
+    def outline_only(self, x0, y0, x1, y1):
+        self.d.rectangle((x0, y0, x1, y1), fill=self._o())
+
+    def smear(self, x0, y0, x1, y1):
+        """Traits de vitesse blancs derrière un coup."""
+        for y in range(y0, y1 + 1, 3):
+            self.d.rectangle((x0, y, x1, y + 1), fill=WHITE + (255,))
+
+
+def _merge_colors(colors, max_n):
+    colors = list(colors)
+    while len(colors) > max_n:
+        best = None
+        for i in range(len(colors)):
+            for j in range(i + 1, len(colors)):
+                d = sum((a - b) ** 2 for a, b in zip(colors[i], colors[j]))
+                if best is None or d < best[0]:
+                    best = (d, i, j)
+        _, i, j = best
+        a, b = colors[i], colors[j]
+        colors[i] = tuple((x + y) // 2 for x, y in zip(a, b))
+        del colors[j]
+    return colors
+
+
+def finalize(im, path, frame_h=None):
     colors = []
+    counts = {}
     for c in im.getdata():
         if c[3] > 0 and c[:3] not in colors:
             colors.append(c[:3])
-    assert len(colors) <= 15, f"{path}: {len(colors)} couleurs: {colors}"
+        if c[3] > 0:
+            counts[c[:3]] = counts.get(c[:3], 0) + 1
+    if len(colors) > 15:
+        colors = _merge_colors(colors, 15)
     pal = [(255, 0, 255)] + colors
     while len(pal) < 16:
         pal.append((0, 0, 0))
@@ -48,300 +102,456 @@ def finalize(im, path):
     for y in range(im.height):
         for x in range(im.width):
             r, g, b, a = im.getpixel((x, y))
-            po[x, y] = 0 if a == 0 else pal.index((r, g, b))
+            if a == 0:
+                po[x, y] = 0
+            elif (r, g, b) in colors:
+                po[x, y] = 1 + colors.index((r, g, b))
+            else:
+                near = min(colors, key=lambda q: sum((u - v) ** 2 for u, v in zip((r, g, b), q)))
+                po[x, y] = 1 + colors.index(near)
     out.save(path)
-    import json
+    h = frame_h if frame_h else im.height
     with open(path.replace(".bmp", ".json"), "w") as f:
-        json.dump({"type": "sprite", "height": im.height}, f, indent=4)
+        json.dump({"type": "sprite", "height": h}, f, indent=4)
 
-def sheet(frames, path):
+
+def pad64(frames):
+    out = []
+    for f in frames:
+        g = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        g.paste(f, (8, 8))
+        out.append(g)
+    return out
+
+
+def sheet(frames, path, frame_h=None):
     im = Image.new("RGBA", (frames[0].width, frames[0].height * len(frames)))
     for i, f in enumerate(frames):
         im.paste(f, (0, i * f.height))
-    finalize(im, path)
+    finalize(im, path, frame_h)
 
-# ================================================================= héros 48x48
+
+# ============================================================ tête + visage
+def draw_head(p, cx, cy, look, facing=1, hurt=False, shout=False):
+    """Tête 12x12 : cheveux, visage, yeux, sourcil. cy = sommet du crâne."""
+    hair, skin = look["hair"], look["skin"]
+    sh = dark(skin)
+    p.block(cx - 5, cy, cx + 5, cy + 9, skin, tones=2)          # visage
+    p.plain(cx + (3 if facing > 0 else -5), cy + 4, cx + (5 if facing > 0 else -3), cy + 5, (30, 25, 35))  # œil
+    if hurt:
+        p.px(cx + (2 if facing > 0 else -3), cy + 3, (30, 25, 35))  # sourcil douloureux
+    p.plain(cx + (2 if facing > 0 else -4), cy + 7, cx + (4 if facing > 0 else -2), cy + 8, sh)  # bouche
+    if shout:
+        p.plain(cx + (1 if facing > 0 else -3), cy + 6, cx + (4 if facing > 0 else -1), cy + 9, (60, 40, 40))
+    if look.get("hat"):                                         # bonnet (Newa)
+        p.block(cx - 6, cy - 2, cx + 6, cy + 3, look["hat"], tones=2)
+        p.plain(cx + (5 if facing > 0 else -8), cy + 1, cx + (8 if facing > 0 else -6), cy + 3, dark(look["hat"]))
+    else:                                                        # cheveux
+        p.block(cx - 6, cy - 3, cx + 6, cy + 2, hair, tones=2)
+        p.plain(cx - 6, cy + 2, cx + (2 if facing > 0 else -1), cy + 4, hair)
+        if look.get("spiky"):
+            for i, hx in enumerate(range(cx - 4, cx + 6, 3)):
+                p.plain(hx, cy - 5 + (i % 2), hx + 1, cy - 3, light(hair))
+    p.plain(cx - 5, cy + 10, cx + 5, cy + 10, dark(skin))        # cou/ombre
+
+
+# ============================================================ héros 48x48
+HERO_POSES = ["idle1", "idle2", "walk1", "walk2", "walk3", "walk4",
+              "p_windup", "p_impact", "p_recover", "p2_impact",
+              "finisher", "k_windup", "k_impact", "hurt", "special", "down"]
+
 def hero48(look):
-    """look: hair, skin, torso, pants, boots, emblem (None ok), pattern (short), big."""
+    """look: hair, skin, torso, pants, boots, hat, emblem, pattern, big, skin_top."""
     H, S, TO, PA, BO = look["hair"], look["skin"], look["torso"], look["pants"], look["boots"]
     EM = look.get("emblem")
-    poses = ["idle1", "idle2", "walk1", "walk2", "walk3", "walk4",
-             "punch1", "punch2", "kick", "hurt", "special", "down"]
+    skin_top = look.get("skin_top", False)   # torse nu (Oize)
     frames = []
-    for pose in poses:
+    for pose in HERO_POSES:
         p = Pen(48, 48)
-        # ---- jambes
-        if pose in ("walk1", "walk3"):
-            p.block(18, 30, 23, 41, PA); p.block(26, 30, 30, 39, PA)
-            p.block(15, 41, 23, 46, BO); p.block(24, 39, 31, 43, BO)
-        elif pose == "walk2":
-            p.block(19, 30, 24, 44, PA); p.block(26, 30, 29, 40, PA)
-            p.block(16, 44, 24, 47, BO); p.block(24, 40, 30, 43, BO)
-        elif pose == "walk4":
-            p.block(19, 30, 23, 40, PA); p.block(26, 30, 31, 44, PA)
-            p.block(17, 40, 24, 43, BO); p.block(25, 44, 33, 47, BO)
-        elif pose == "kick":
-            p.block(17, 30, 22, 44, PA)
-            p.block(23, 27, 37, 30, PA); p.block(35, 24, 42, 28, BO)
-        elif pose in ("hurt", "down"):
-            p.block(16, 30, 22, 41, PA); p.block(26, 30, 32, 41, PA)
-            p.block(12, 41, 22, 46, BO); p.block(26, 41, 36, 46, BO)
-        else:
-            p.block(18, 30, 23, 44, PA); p.block(26, 30, 31, 44, PA)
-            p.block(15, 44, 24, 47, BO); p.block(25, 44, 34, 47, BO)
-        if look.get("pattern"):
-            p.px(20, 33, (225, 70, 70)); p.px(27, 34, (90, 190, 100))
-            p.px(21, 37, (90, 190, 100)); p.px(29, 39, (225, 70, 70))
-        # ---- torse
-        if look.get("big"):
-            p.block(14, 15, 34, 31, TO, use_light=True)
-        else:
-            p.block(16, 15, 32, 31, TO, use_light=True)
-        if EM:
-            p.plain(21, 20, 27, 26, EM)
-            p.plain(22, 21, 26, 23, light(EM))
-            p.plain(23, 24, 26, 26, WHITE)
-        # ---- bras
-        if pose == "punch1":
-            p.block(31, 18, 37, 22, TO); p.plain(36, 18, 42, 21, S)
-            p.block(10, 18, 15, 27, TO)
-        elif pose == "punch2":
-            p.plain(31, 17, 42, 21, S); p.block(31, 17, 36, 20, TO)
-            p.block(8, 17, 13, 25, TO); p.plain(6, 14, 10, 18, S)
-        elif pose == "kick":
-            p.block(10, 17, 15, 27, TO); p.block(32, 17, 37, 26, TO)
-            p.plain(9, 25, 13, 29, S)
-        elif pose in ("hurt", "down"):
-            p.plain(7, 13, 12, 18, S); p.plain(35, 13, 40, 18, S)
+        R = p.block
+        cx, bob = 24, 0
+        lean = 0
+        arm_f, arm_b = "side", "side"          # poses de bras
+        fist_f = None
+        legs = "stand"
+
+        if pose == "idle2":
+            bob = 1
+        elif pose in ("walk1", "walk3"):
+            legs, bob = "step1", 1
+        elif pose in ("walk2", "walk4"):
+            legs, bob = "step2", 0
+        elif pose == "p_windup":
+            legs, lean, arm_f = "stand", -2, "windup"
+        elif pose == "p_impact":
+            legs, lean, arm_f = "lunge", 3, "punch"
+        elif pose == "p_recover":
+            legs, lean, arm_f = "lunge", 1, "extend"
+        elif pose == "p2_impact":
+            legs, lean, arm_f, arm_b = "lunge", 3, "punch", "back"
+        elif pose == "finisher":
+            legs, lean, arm_f = "lunge", 4, "punch"
+            fist_f = "big"
+        elif pose == "k_windup":
+            legs, lean = "stand", -2
+        elif pose == "k_impact":
+            legs, lean = "kick", 2
+        elif pose == "hurt":
+            legs, lean, arm_f, arm_b = "stand", -3, "up", "up"
         elif pose == "special":
-            BAG = look.get("bag", (140, 90, 40))
-            p.block(11, 15, 37, 35, BAG)
-            p.plain(13, 17, 35, 30, WHITE)
-            p.plain(19, 21, 29, 27, dark(BAG))
-            p.plain(22, 23, 26, 25, GLOBAL_OUTLINE)
+            legs, arm_f, arm_b = "stand", "side", "side"
+        elif pose == "down":
+            legs = "down"
+
+        top = 14 + bob
+        cxh = cx + lean
+
+        # ---- jambes
+        if legs == "step1":
+            R(17, 30, 22, 41, PA); p.plain(18, 34, 21, 36, dark(PA))
+            R(25, 30, 30, 38, PA)
+            R(14, 41, 22, 46, BO, tones=2); R(24, 38, 31, 42, BO, tones=2)
+        elif legs == "step2":
+            R(18, 30, 23, 43, PA); R(25, 30, 29, 39, PA)
+            R(15, 43, 23, 46, BO, tones=2); R(23, 39, 30, 43, BO, tones=2)
+        elif legs == "lunge":
+            R(14, 30, 21, 44, PA)
+            R(26, 30, 33, 40, PA)
+            R(10, 44, 20, 47, BO, tones=2); R(28, 40, 36, 44, BO, tones=2)
+        elif legs == "kick":
+            R(16, 30, 21, 43, PA)                       # jambe d'appui
+            R(20, 26, 34, 29, PA)                        # jambe tendue
+            R(32, 23, 40, 27, BO, tones=2)               # pied
+            R(12, 43, 21, 47, BO, tones=2)
+        elif legs == "down":
+            p.d.rectangle((10, 38, 38, 47), fill=(0, 0, 0, 0))
+            R(10, 38, 38, 45, look["torso"] if not skin_top else S)  # corps allongé
+            R(8, 42, 18, 46, PA); R(30, 34, 38, 42, PA)  # jambes
+            R(4, 43, 10, 47, BO); R(36, 32, 42, 36, BO)
         else:
-            p.block(11, 17, 16, 27, TO); p.block(31, 17, 36, 27, TO)
-            p.plain(11, 25, 16, 29, S); p.plain(31, 25, 36, 29, S)
+            R(17, 30, 22, 43, PA); p.dither(18, 36, 21, 41, dark(PA))
+            R(26, 30, 31, 43, PA)
+            R(14, 43, 23, 47, BO, tones=2); R(25, 43, 34, 47, BO, tones=2)
+
+        # ---- torse
+        if legs == "down":
+            pass  # déjà dessiné
+        else:
+            tw = 22 if look.get("big") else 17
+            x0 = cxh - tw // 2
+            if skin_top:
+                R(x0, top, x0 + tw, 30, S, tones=3)
+                p.plain(x0 + 2, top + 2, x0 + tw - 2, top + 4, light(S))   # pecs
+                p.plain(cxh - 1, top + 6, cxh + 1, 28, dark(S))           # abdos
+                p.plain(x0 + 1, 28, x0 + tw - 1, 30, dark(S))
+            else:
+                R(x0, top, x0 + tw, 30, TO, tones=3)
+                p.dither(x0 + 2, top + 6, x0 + tw - 2, 27, light(TO), step=3)
+                if EM:   # dinosaure / emblème
+                    p.plain(cxh - 4, top + 4, cxh + 3, top + 8, EM)
+                    p.plain(cxh - 2, top + 5, cxh - 1, top + 8, light(EM))
+                    p.plain(cxh + 1, top + 3, cxh + 4, top + 5, EM)   # tête dino
+            if look.get("pattern"):    # motif du short visible
+                p.px(x0 + 3, 27, (225, 70, 70)); p.px(x0 + 8, 28, (90, 190, 100))
+                p.px(x0 + 13, 27, (90, 190, 100)); p.px(x0 + 18, 28, (225, 70, 70))
+
+        # ---- bras
+        sh = top + 3
+        if pose == "special":      # tournoi : bras étendus + traînée
+            for side in (-1, 1):
+                R(cxh + side * 4, sh, cxh + side * 17, sh + 4, TO if not skin_top else S, tones=2)
+                p.plain(cxh + side * 17 - side, sh + 1, cxh + side * 19, sh + 3, S)
+            p.smear(6, sh - 2, 10, sh + 6)
+            p.smear(38, sh - 2, 42, sh + 6)
+        elif pose == "down":
+            R(8, 34, 14, 38, S, tones=2)       # bras au sol
+            R(34, 34, 40, 38, S, tones=2)
+        elif arm_f == "punch" or arm_f == "extend":
+            reach = 16 if arm_f == "punch" else 10
+            y = sh + 1
+            R(cxh + 4, y, cxh + 4 + reach, y + 4, TO if not skin_top else S, tones=2)
+            fx = cxh + 4 + reach
+            if fist_f == "big":
+                R(fx - 1, y - 2, fx + 4, y + 6, S, tones=3)   # gros poing
+            else:
+                R(fx, y, fx + 4, y + 4, S, tones=2)
+            if arm_f == "punch":
+                p.smear(fx + 6, y - 3, fx + 12, y + 6)       # smear d'impact
+            R(cxh - 8, sh + 2, cxh - 3, sh + 10, TO if not skin_top else S, tones=2)  # bras arrière
+            p.plain(cxh - 9, sh + 9, cxh - 6, sh + 12, S)
+        elif arm_f == "windup":
+            R(cxh - 2, sh, cxh + 8, sh + 4, TO if not skin_top else S, tones=2)
+            p.plain(cxh + 7, sh - 2, cxh + 11, sh + 2, S)     # poing levé
+            R(cxh - 9, sh + 2, cxh - 3, sh + 10, TO if not skin_top else S, tones=2)
+        elif arm_f == "back":
+            R(cxh - 6, sh, cxh + 2, sh + 4, TO if not skin_top else S, tones=2)
+            p.plain(cxh + 1, sh + 1, cxh + 4, sh + 4, S)
+        elif arm_f == "up":      # hurt
+            R(cxh - 9, sh - 4, cxh - 3, sh + 2, S, tones=2)
+            R(cxh + 3, sh - 4, cxh + 9, sh + 2, S, tones=2)
+        else:                    # garde / marche
+            R(cxh + 5, sh + 1, cxh + 9, sh + 6, TO if not skin_top else S, tones=2)
+            p.plain(cxh + 7, sh + 6, cxh + 10, sh + 9, S)     # poing avant
+            R(cxh - 9, sh + 1, cxh - 5, sh + 8, TO if not skin_top else S, tones=2)
+            p.plain(cxh - 8, sh + 8, cxh - 5, sh + 11, S)
+
         # ---- tête
-        p.block(21, 13, 27, 17, S, use_light=False)
-        p.block(16, 2, 32, 15, S, use_light=True)
-        p.plain(15, 0, 33, 8, H)
-        p.plain(15, 8, 17, 12, H); p.plain(30, 8, 33, 11, H)
-        p.plain(26, 1, 32, 6, light(H))
-        p.px(19, 9, GLOBAL_OUTLINE); p.px(20, 9, GLOBAL_OUTLINE)
-        p.px(25, 9, GLOBAL_OUTLINE); p.px(26, 9, GLOBAL_OUTLINE)
-        p.plain(22, 12, 26, 13, (150, 95, 80))
+        if legs == "down":
+            draw_head(p, cxh - 8, 30, look, facing=1, hurt=True)
+        else:
+            draw_head(p, cxh, top - 11, look,
+                      hurt=(pose == "hurt"), shout=(pose in ("p_impact", "finisher", "k_impact", "special")))
+
         frames.append(p.im)
     return frames
 
-# ================================================================= ennemis 48x48
+
+# ============================================================ ennemis 48x48
+ENEMY_POSES = ["idle", "walk1", "walk2", "walk3", "atk_windup", "atk_impact", "hurt", "down"]
+
 def enemy48(look):
     H, S, TO, PA, BO = look["hair"], look["skin"], look["torso"], look["pants"], look["boots"]
-    SH = look.get("shield", (200, 60, 60))
-    poses = ["idle", "walk1", "walk2", "walk3", "attack", "hurt", "guard", "down"]
+    EM = look.get("emblem")
     frames = []
-    for pose in poses:
+    for pose in ENEMY_POSES:
         p = Pen(48, 48)
-        if pose == "walk1":
-            p.block(18, 30, 23, 41, PA); p.block(26, 30, 30, 39, PA)
-            p.block(15, 41, 23, 46, BO); p.block(24, 39, 31, 43, BO)
-        elif pose == "walk2":
-            p.block(19, 30, 24, 44, PA); p.block(26, 30, 29, 40, PA)
-            p.block(16, 44, 24, 47, BO); p.block(24, 40, 30, 43, BO)
+        R = p.block
+        cx, bob, lean = 24, 0, 0
+        legs = "stand"
+        if pose in ("walk1", "walk3"):
+            legs, bob = "step1", 1
+        elif pose in ("walk2",):
+            legs, bob = "step2", 0
         elif pose == "walk3":
-            p.block(19, 30, 23, 40, PA); p.block(26, 30, 31, 44, PA)
-            p.block(17, 40, 24, 43, BO); p.block(25, 44, 33, 47, BO)
-        elif pose in ("hurt", "down"):
-            p.block(16, 30, 22, 41, PA); p.block(26, 30, 32, 41, PA)
-            p.block(12, 41, 22, 46, BO); p.block(26, 41, 36, 46, BO)
+            legs, bob = "step1", 1
+        elif pose == "atk_windup":
+            lean = -2
+        elif pose == "atk_impact":
+            lean = 3
+        elif pose == "hurt":
+            lean = -3
+        elif pose == "down":
+            legs = "down"
+        top = 14 + bob
+        cxh = cx + lean
+
+        if legs == "down":
+            R(10, 38, 38, 45, TO)
+            R(8, 42, 18, 46, PA); R(30, 34, 38, 42, PA)
+            R(4, 43, 10, 47, BO); R(36, 32, 42, 36, BO)
         else:
-            p.block(18, 30, 23, 44, PA); p.block(26, 30, 31, 44, PA)
-            p.block(15, 44, 24, 47, BO); p.block(25, 44, 34, 47, BO)
-        # torse
-        if look.get("big"):
-            p.block(14, 15, 34, 31, TO, use_light=True)
+            if legs == "step1":
+                R(17, 30, 22, 41, PA); R(25, 30, 30, 38, PA)
+                R(14, 41, 22, 46, BO, tones=2); R(24, 38, 31, 42, BO, tones=2)
+            elif legs == "step2":
+                R(18, 30, 23, 43, PA); R(25, 30, 29, 39, PA)
+                R(15, 43, 23, 46, BO, tones=2); R(23, 39, 30, 43, BO, tones=2)
+            else:
+                R(17, 30, 22, 43, PA); R(26, 30, 31, 43, PA)
+                R(14, 43, 23, 47, BO, tones=2); R(25, 43, 34, 47, BO, tones=2)
+            tw = 20 if look.get("big") else 16
+            x0 = cxh - tw // 2
+            R(x0, top, x0 + tw, 30, TO, tones=3)
+            p.dither(x0 + 2, top + 5, x0 + tw - 2, 27, light(TO), step=3)
+            if EM:
+                p.plain(cxh - 3, top + 4, cxh + 3, top + 7, EM)
+            if look.get("vest"):
+                p.plain(x0, top, x0 + 2, 30, dark(TO))
+                p.plain(x0 + tw - 2, top, x0 + tw, 30, dark(TO))
+
+        # bras : windup / impact / levés / garde
+        sh = top + 3
+        if legs == "down":
+            R(8, 34, 14, 38, S); R(34, 34, 40, 38, S)
+        elif pose == "atk_windup":
+            R(cxh - 2, sh, cxh + 8, sh + 4, TO, tones=2)
+            p.plain(cxh + 7, sh - 3, cxh + 11, sh + 1, S)
+            R(cxh - 9, sh + 2, cxh - 3, sh + 9, TO, tones=2)
+        elif pose == "atk_impact":
+            reach = 15 if look.get("weapon") else 13
+            if look.get("weapon"):   # batte / caisse brandie
+                R(cxh + 4, sh - 1, cxh + 4 + reach, sh + 3, EM if EM else TO, tones=2)
+                p.plain(cxh + 4 + reach, sh - 3, cxh + 8 + reach, sh + 5, dark(EM if EM else TO))
+            else:
+                R(cxh + 4, sh + 1, cxh + 4 + reach, sh + 5, TO, tones=2)
+                p.plain(cxh + 4 + reach, sh + 1, cxh + 8 + reach, sh + 5, S)
+            p.smear(cxh + 6 + reach, sh - 3, cxh + 12 + reach, sh + 6)
+            R(cxh - 9, sh + 2, cxh - 3, sh + 9, TO, tones=2)
+        elif pose == "hurt":
+            R(cxh - 9, sh - 4, cxh - 3, sh + 2, S, tones=2)
+            R(cxh + 3, sh - 4, cxh + 9, sh + 2, S, tones=2)
         else:
-            p.block(16, 15, 32, 31, TO, use_light=True)
-        if look.get("emblem"):
-            p.plain(22, 20, 28, 25, look["emblem"])
-        # bras / pose
-        if pose == "attack":
-            p.plain(31, 17, 42, 21, S); p.block(31, 17, 36, 20, TO)
-            p.block(9, 17, 14, 26, TO)
-            if look.get("weapon") == "oar":
-                p.plain(37, 6, 40, 18, (150, 110, 70))
-                p.plain(34, 3, 43, 8, (185, 145, 95))
-            if look.get("weapon") == "can":
-                p.plain(41, 15, 44, 20, (205, 45, 45)); p.plain(41, 17, 44, 18, WHITE)
-        elif pose == "guard":
-            p.block(11, 14, 16, 22, TO); p.block(32, 14, 37, 22, TO)
-            p.block(8, 20, 40, 26, SH)
-            p.plain(9, 21, 39, 22, light(SH))
-        elif pose in ("hurt", "down"):
-            p.plain(7, 13, 12, 18, S); p.plain(35, 13, 40, 18, S)
+            R(cxh + 5, sh + 1, cxh + 9, sh + 6, TO, tones=2)
+            p.plain(cxh + 7, sh + 6, cxh + 10, sh + 9, S)
+            R(cxh - 9, sh + 1, cxh - 5, sh + 8, TO, tones=2)
+            p.plain(cxh - 8, sh + 8, cxh - 5, sh + 11, S)
+
+        if legs == "down":
+            draw_head(p, cxh - 8, 30, look, facing=1, hurt=True)
         else:
-            p.block(11, 17, 16, 27, TO); p.block(32, 17, 37, 27, TO)
-            p.plain(11, 25, 16, 29, S); p.plain(32, 25, 37, 29, S)
-        # tête
-        p.block(21, 13, 27, 17, S, use_light=False)
-        p.block(16, 2, 32, 15, S, use_light=True)
-        p.plain(15, 0, 33, 8, H)
-        p.plain(15, 8, 17, 12, H); p.plain(30, 8, 33, 11, H)
-        if look.get("cap"):
-            p.plain(14, 0, 34, 6, look["cap"])
-            p.plain(34, 4, 40, 6, look["cap"])
-        p.px(19, 9, GLOBAL_OUTLINE); p.px(20, 9, GLOBAL_OUTLINE)
-        p.px(25, 9, GLOBAL_OUTLINE); p.px(26, 9, GLOBAL_OUTLINE)
-        p.plain(22, 12, 25, 13, (150, 95, 80))
+            draw_head(p, cxh, top - 11, look,
+                      hurt=(pose == "hurt"), shout=(pose == "atk_impact"))
         frames.append(p.im)
     return frames
 
-# ================================================================= boss 64x64
+
+# ============================================================ boss 64x64
+BOSS_POSES = ["idle", "walk1", "hurt", "attack", "special", "walk2"]
+
 def boss64(look):
     H, S, TO, PA, BO = look["hair"], look["skin"], look["torso"], look["pants"], look["boots"]
-    AP = look.get("apron")
-    poses = ["idle", "attack", "hurt", "special", "walk1", "walk2"]
+    EM = look.get("emblem")
     frames = []
-    for pose in poses:
+    for pose in BOSS_POSES:
         p = Pen(64, 64)
-        # jambes
-        if pose == "walk1":
-            p.block(24, 46, 31, 57, PA); p.block(38, 46, 44, 54, PA)
-            p.block(21, 57, 32, 62, BO); p.block(36, 54, 45, 58, BO)
-        elif pose == "walk2":
-            p.block(25, 46, 32, 61, PA); p.block(38, 46, 43, 55, PA)
-            p.block(22, 61, 33, 63, BO); p.block(36, 55, 44, 59, BO)
-        else:
-            p.block(24, 46, 31, 62, PA); p.block(38, 46, 45, 62, PA)
-            p.block(21, 60, 32, 63, BO); p.block(35, 60, 46, 63, BO)
-        # torse
-        p.block(18, 23, 46, 47, TO, use_light=True)
-        if AP:
-            p.plain(22, 29, 42, 46, AP)
-            p.plain(23, 30, 41, 32, light(AP))
-        if look.get("emblem"):
-            p.plain(27, 27, 37, 35, look["emblem"])
-            p.plain(29, 29, 35, 33, light(look["emblem"]))
-        # bras
-        if pose == "attack":
-            p.plain(44, 24, 60, 29, S); p.block(44, 24, 50, 27, TO)
-            p.block(13, 24, 19, 40, TO)
-            if look.get("weapon") == "oar":
-                p.plain(52, 4, 56, 24, (150, 110, 70))
-                p.plain(47, 0, 61, 8, (185, 145, 95))
-            if look.get("weapon") == "skewer":
-                p.plain(50, 8, 53, 24, (205, 205, 215))
-                p.plain(47, 4, 56, 10, (215, 125, 60))
-        elif pose == "special":
-            p.plain(43, 21, 57, 42, S)
-            p.block(12, 24, 18, 40, TO)
-            if look.get("weapon") == "whistle":
-                p.plain(46, 23, 53, 27, (240, 230, 70))
-                p.plain(51, 26, 55, 29, (205, 55, 55))
+        R = p.block
+        cx, bob, lean = 32, 0, 0
+        legs = "stand"
+        if pose in ("walk1", "walk2"):
+            bob = 1 if pose == "walk1" else 0
+            legs = "step1" if pose == "walk1" else "step2"
+        elif pose == "attack":
+            lean = 4
         elif pose == "hurt":
-            p.plain(7, 19, 13, 25, S); p.plain(50, 19, 56, 25, S)
+            lean = -4
+        elif pose == "special":
+            lean = 2
+        top = 16 + bob
+        cxh = cx + lean
+
+        if legs == "step1":
+            R(22, 40, 29, 56, PA); R(33, 40, 40, 52, PA)
+            R(18, 56, 29, 61, BO, tones=2); R(31, 52, 41, 57, BO, tones=2)
+        elif legs == "step2":
+            R(24, 40, 31, 57, PA); R(33, 40, 38, 52, PA)
+            R(20, 57, 31, 61, BO, tones=2); R(30, 52, 40, 56, BO, tones=2)
         else:
-            p.block(13, 24, 19, 42, TO); p.block(45, 24, 51, 42, TO)
-            p.plain(13, 39, 19, 42, S); p.plain(45, 39, 51, 42, S)
-        # tête
-        p.block(27, 14, 41, 25, S)
-        p.plain(25, 9, 43, 17, H)
-        if look.get("hat"):
-            p.plain(23, 2, 45, 9, look["hat"])
-            p.plain(26, 4, 42, 7, WHITE)
-        p.plain(29, 18, 32, 21, GLOBAL_OUTLINE); p.plain(36, 18, 39, 21, GLOBAL_OUTLINE)
-        p.plain(31, 23, 37, 24, (150, 95, 80))
+            R(22, 40, 29, 57, PA); R(33, 40, 40, 57, PA)
+            R(18, 57, 29, 62, BO, tones=2); R(31, 57, 42, 62, BO, tones=2)
+
+        # torse massif
+        R(cxh - 13, top, cxh + 13, 40, TO, tones=3)
+        p.dither(cxh - 10, top + 5, cxh + 10, 36, light(TO), step=3)
+        if EM:
+            p.plain(cxh - 6, top + 4, cxh + 6, top + 9, EM)
+            p.plain(cxh - 4, top + 5, cxh - 1, top + 8, light(EM))
+
+        sh = top + 3
+        if pose == "attack":
+            reach = 22
+            R(cxh + 8, sh, cxh + 8 + reach, sh + 6, TO, tones=2)
+            if look.get("weapon"):     # rame / broche
+                p.plain(cxh + 8 + reach, sh - 5, cxh + 12 + reach, sh + 9, dark(EM if EM else TO))
+            else:
+                p.plain(cxh + 8 + reach, sh, cxh + 12 + reach, sh + 6, S)
+            p.smear(cxh + 10 + reach, sh - 4, cxh + 16 + reach, sh + 8)
+            R(cxh - 12, sh + 3, cxh - 5, sh + 13, TO, tones=2)
+        elif pose == "special":
+            for side in (-1, 1):
+                R(cxh + side * 6, sh, cxh + side * 22, sh + 5, TO, tones=2)
+                p.plain(cxh + side * 22, sh + 1, cxh + side * 25, sh + 4, S)
+            p.smear(6, sh - 3, 12, sh + 8)
+            p.smear(52, sh - 3, 58, sh + 8)
+        elif pose == "hurt":
+            R(cxh - 13, sh - 6, cxh - 5, sh + 3, S, tones=2)
+            R(cxh + 5, sh - 6, cxh + 13, sh + 3, S, tones=2)
+        else:
+            R(cxh + 7, sh + 2, cxh + 12, sh + 8, TO, tones=2)
+            p.plain(cxh + 9, sh + 8, cxh + 13, sh + 12, S)
+            R(cxh - 12, sh + 2, cxh - 7, sh + 10, TO, tones=2)
+            p.plain(cxh - 11, sh + 10, cxh - 7, sh + 14, S)
+
+        draw_head(p, cxh, top - 12, look,
+                  hurt=(pose == "hurt"), shout=(pose in ("attack", "special")))
         frames.append(p.im)
     return frames
 
-if __name__ == "__main__":
-    os.makedirs(OUTDIR, exist_ok=True)
 
-    # NEWA : rapide et vif — pull marine, dinosaume vert (photo)
-    newa = dict(hair=(125, 88, 55), skin=(246, 206, 166), torso=(38, 48, 84),
-                pants=(66, 72, 88), boots=(238, 238, 242), emblem=(72, 172, 82),
-                bag=(60, 70, 110))
-    sheet(hero48(newa), f"{OUTDIR}/hero1.bmp")
+# ============================================================ petits objets
+def burger16():
+    p = Pen(16, 16)
+    R = p.block
+    R(2, 3, 13, 6, (225, 160, 80), tones=3)       # pain haut
+    p.dither(3, 3, 12, 5, (240, 190, 110), step=2)
+    p.plain(4, 1, 11, 2, light((225, 160, 80)))   # sésame
+    R(2, 7, 13, 8, (170, 90, 60))                  # steak
+    R(3, 9, 12, 10, (110, 190, 90))               # salade
+    R(2, 11, 13, 14, (225, 160, 80), tones=2)      # pain bas
+    p.plain(3, 14, 12, 14, dark((225, 160, 80)))
+    return p.im
 
-    # OIZE : lent et fort — torse nu, short à motif (photo)
-    oize = dict(hair=(98, 66, 42), skin=(240, 198, 152), torso=(240, 198, 152),
-                pants=(52, 52, 62), boots=(250, 250, 250), emblem=None,
-                pattern=True, big=True, bag=(150, 95, 40))
-    sheet(hero48(oize), f"{OUTDIR}/hero2.bmp")
 
-    # gamin en trottinette (fonceur)
-    sheet(enemy48(dict(hair=(45, 33, 26), skin=(245, 202, 162), torso=(72, 168, 86),
-                       pants=(78, 82, 100), boots=(32, 32, 36), cap=(95, 185, 108))),
-           f"{OUTDIR}/enemy_fonceur.bmp")
-    # vendeur du marché (defenseur)
-    sheet(enemy48(dict(hair=(28, 28, 38), skin=(228, 186, 146), torso=(132, 122, 192),
-                       pants=(72, 72, 78), boots=(52, 48, 62), shield=(192, 142, 82))),
-           f"{OUTDIR}/enemy_defenseur.bmp")
-    # skateur lanceur de canettes
-    sheet(enemy48(dict(hair=(152, 96, 46), skin=(226, 182, 142), torso=(226, 176, 76),
-                       pants=(62, 78, 62), boots=(48, 38, 28), cap=(212, 212, 72), weapon="can")),
-           f"{OUTDIR}/enemy_lanceur.bmp")
-    # rugbyman du Linot (costaud)
-    sheet(enemy48(dict(hair=(32, 27, 27), skin=(240, 196, 152), torso=(112, 112, 120),
-                       pants=(48, 48, 54), boots=(38, 38, 38), emblem=(142, 32, 32), big=True)),
-           f"{OUTDIR}/enemy_costaud.bmp")
+def shadow32():
+    p = Pen(32, 8)
+    c = (35, 30, 40, 255)
+    for x in range(4, 28):
+        for y in range(1, 7):
+            dx, dy = x - 16, y - 4
+            if (dx * dx) / 144 + (dy * dy) / 9 <= 1:
+                p.px(x, y, (35, 30, 40))
+    return p.im
 
-    # Le Rameur (boss 1, quais)
-    sheet(boss64(dict(hair=(62, 46, 36), skin=(240, 198, 152), torso=(182, 62, 62),
-                      pants=(42, 47, 57), boots=(246, 246, 246), emblem=(238, 238, 238),
-                      weapon="oar")),
-           f"{OUTDIR}/boss_delegue.bmp")
-    # La Marchande (boss 2, marché)
-    sheet(boss64(dict(hair=(162, 102, 52), skin=(236, 188, 148), torso=(162, 72, 142),
-                      pants=(122, 57, 107), boots=(240, 240, 240), apron=(238, 238, 232),
-                      weapon="whistle")),
-           f"{OUTDIR}/boss_cpe.bmp")
-    # Le Kebabier (boss 3, rue des commerces)
-    sheet(boss64(dict(hair=(62, 62, 62), skin=(228, 186, 142), torso=(236, 240, 240),
-                      pants=(98, 98, 108), boots=(48, 48, 48), apron=(216, 122, 62),
-                      hat=(246, 246, 246), weapon="skewer")),
-           f"{OUTDIR}/boss_chef.bmp")
 
-    # canette (projectile du skateur)
-    p = Pen(10, 12)
-    p.plain(1, 1, 8, 10, (205, 45, 45))
-    p.plain(1, 4, 8, 5, WHITE)
-    p.plain(2, 2, 3, 3, light((205, 45, 45)))
-    finalize(p.im, f"{OUTDIR}/paper.bmp")
-    # galette kebab (projectile du boss 3)
-    p = Pen(16, 10)
-    p.plain(0, 3, 15, 8, (236, 202, 142))
-    p.plain(2, 5, 13, 6, (162, 92, 52))
-    p.plain(4, 1, 7, 3, (102, 182, 92))
-    p.plain(9, 1, 12, 3, (222, 82, 62))
-    finalize(p.im, f"{OUTDIR}/tray.bmp")
-    # impact (3 frames)
+def impact16x3():
     frames = []
-    for i, (sz, col) in enumerate([(4, (255, 242, 132)), (7, (255, 212, 72)), (5, WHITE)]):
+    for i in range(3):
         p = Pen(16, 16)
-        p.plain(8 - sz, 7, 8 + sz, 9, col)
-        p.plain(7, 8 - sz, 9, 8 + sz, col)
-        if i == 2:
-            p.plain(2, 2, 4, 4, WHITE); p.plain(11, 10, 13, 13, WHITE)
-            p.plain(11, 2, 13, 4, (255, 232, 132)); p.plain(2, 10, 4, 13, (255, 232, 132))
+        r = 3 + i * 2
+        for a in range(0, 360, 45):
+            import math
+            x = 8 + int((r + 1) * math.cos(math.radians(a)))
+            y = 8 + int((r + 1) * math.sin(math.radians(a)))
+            p.px(x, y, WHITE)
+            if i == 2:
+                p.px(8 + int(r * math.cos(math.radians(a))) // 2,
+                     8 + int(r * math.sin(math.radians(a))) // 2, (255, 230, 120))
         frames.append(p.im)
-    sheet(frames, f"{OUTDIR}/impact.bmp")
-    # ombre portée
-    p = Pen(24, 8)
-    p.plain(4, 2, 19, 5, (38, 34, 50))
-    p.plain(6, 3, 17, 4, (50, 46, 64))
-    finalize(p.im, f"{OUTDIR}/shadow.bmp")
-    # cœur
-    p = Pen(8, 8)
-    p.plain(1, 1, 3, 2, (232, 52, 62)); p.plain(4, 1, 6, 2, (232, 52, 62))
-    p.plain(1, 3, 6, 4, (232, 52, 62)); p.plain(2, 5, 5, 5, (188, 38, 48))
-    p.plain(3, 6, 4, 6, (162, 32, 42))
-    finalize(p.im, f"{OUTDIR}/heart.bmp")
-    # segments de barre
-    p = Pen(8, 8)
-    p.plain(0, 1, 7, 6, (236, 58, 68)); p.plain(1, 2, 6, 2, (255, 132, 132))
-    finalize(p.im, f"{OUTDIR}/hpbar.bmp")
-    p = Pen(8, 8)
-    p.plain(0, 1, 7, 6, (246, 208, 68)); p.plain(1, 2, 6, 2, (255, 242, 132))
-    finalize(p.im, f"{OUTDIR}/hpbar_gold.bmp")
-    print("characters v2 OK")
+    return frames
+
+
+# ============================================================ looks
+if __name__ == "__main__":
+    # Newa : pull marine à dinosaure, bonnet rouge (hero1)
+    newa = dict(hair=(150, 110, 70), skin=(235, 190, 150), torso=(45, 60, 110),
+                pants=(90, 95, 115), boots=(235, 235, 240), hat=(200, 55, 50),
+                emblem=(90, 190, 100))
+    # Oize : torse nu, short à motif (hero2)
+    oize = dict(hair=(90, 60, 40), skin=(225, 175, 130), torso=(225, 175, 130),
+                pants=(60, 120, 90), boots=(200, 200, 210), skin_top=True,
+                pattern=True, big=True)
+
+    sheet(pad64(hero48(newa)), f"{OUTDIR}/hero1.bmp", 64)
+    sheet(pad64(hero48(oize)), f"{OUTDIR}/hero2.bmp", 64)
+
+    # Ennemis : gamin trottinette / vendeur (caisse) / skateur / rugbyman
+    gamin = dict(hair=(60, 45, 35), skin=(240, 200, 160), torso=(230, 120, 60),
+                 pants=(70, 90, 160), boots=(240, 240, 240))
+    vendeur = dict(hair=(120, 90, 60), skin=(220, 170, 130), torso=(160, 120, 90),
+                  pants=(80, 70, 65), boots=(60, 50, 45), vest=True)
+    skateur = dict(hair=(40, 40, 45), skin=(230, 185, 145), torso=(150, 60, 130),
+                   pants=(50, 50, 60), boots=(230, 80, 60))
+    rugbyman = dict(hair=(200, 160, 60), skin=(200, 150, 110), torso=(120, 130, 140),
+                    pants=(20, 20, 30), boots=(20, 20, 30), big=True, vest=True)
+
+    for look, name in ((gamin, "enemy_fonceur"), (vendeur, "enemy_defenseur"),
+                       (skateur, "enemy_lanceur"), (rugbyman, "enemy_costaud")):
+        sheet(pad64(enemy48(look)), f"{OUTDIR}/{name}.bmp", 64)
+
+    # Boss : Le Rameur / La Marchande / Le Kebabier
+    rameur = dict(hair=(50, 40, 35), skin=(220, 170, 125), torso=(180, 130, 60),
+                  pants=(60, 55, 50), boots=(40, 35, 30), weapon=True,
+                  emblem=(150, 100, 50))
+    marchande = dict(hair=(140, 100, 70), skin=(235, 190, 150), torso=(200, 80, 90),
+                     pants=(90, 60, 70), boots=(60, 45, 40), emblem=(240, 230, 180))
+    kebabier = dict(hair=(35, 30, 30), skin=(210, 160, 115), torso=(230, 225, 215),
+                    pants=(70, 70, 80), boots=(50, 45, 40), weapon=True,
+                    emblem=(190, 70, 60))
+
+    for look, name in ((rameur, "boss_delegue"), (marchande, "boss_cpe"),
+                      (kebabier, "boss_chef")):
+        sheet(boss64(look), f"{OUTDIR}/{name}.bmp", 64)
+
+    sheet([burger16()], f"{OUTDIR}/burger.bmp", 16)
+    sheet([shadow32()], f"{OUTDIR}/shadow.bmp", 8)
+    sheet(impact16x3(), f"{OUTDIR}/impact.bmp", 16)
+    print("sprites v3 OK")
