@@ -2,10 +2,12 @@
 2 couches par niveau (far/near), 16 couleurs par couche, index 0 = transparent sur near.
 Les noms de fichiers restent ceux du moteur (cour/couloir/cantine).
 """
+import json
+import os
 import random
 from PIL import Image, ImageDraw
 
-OUT = "/workspace/porterie/graphics"
+OUT = os.environ.get("PORTERIE_GRAPHICS", "/workspace/porterie/graphics")
 W = H = 256
 
 def make(pal):
@@ -18,7 +20,6 @@ def save(im, name, transparent_ok):
         px = im.load()
         assert not any(px[x, y] == 0 for y in range(H) for x in range(W)), f"{name}: index 0"
     im.save(f"{OUT}/{name}.bmp")
-    import json
     with open(f"{OUT}/{name}.json", "w") as f:
         json.dump({"type": "regular_bg", "height": H}, f, indent=4)
 
@@ -75,6 +76,22 @@ def stage_erdtre():
     R((186, 74, 192, 90), fill=PONT)
     R((40, 90, 96, 96), fill=OMBRE)
     R((150, 90, 216, 96), fill=OMBRE)
+    # église Saint-Joseph : tour, flèche, horloge (ref. photo)
+    R((10, 66, 30, 122), fill=MAISON)
+    R((12, 60, 28, 66), fill=TOIT)
+    R((16, 48, 24, 60), fill=TOIT)
+    R((19, 42, 21, 48), fill=TOIT)
+    R((19, 38, 21, 42), fill=PONT)          # croix
+    R((15, 72, 25, 80), fill=PONT)          # horloge
+    R((19, 74, 21, 79), fill=OMBRE)         # aiguilles
+    R((18, 108, 22, 122), fill=OMBRE)        # porte
+    # manoir de la Chantrerie (ref. photo)
+    R((220, 84, 252, 122), fill=MAISON)
+    R((218, 78, 254, 86), fill=OMBRE)        # toit gris
+    R((224, 92, 230, 100), fill=PONT)
+    R((236, 92, 242, 100), fill=PONT)
+    R((248, 92, 252, 100), fill=PONT)
+    R((232, 106, 240, 122), fill=TOIT)      # porte
     # rivière
     R((0, 122, W, H), fill=EAU)
     for y in range(126, 224, 8):  # ondulation
@@ -82,9 +99,14 @@ def stage_erdtre():
             R((x + ((y // 8) % 2) * 8, y, x + 22, y + 1), fill=EAU2)
     R((204, 122, 228, 210), fill=REFLET)  # reflet du soleil
     R((208, 128, 224, 200), fill=(255, 226, 150))
-    for i in range(5):  # barques lointaines
-        x = rng.randrange(10, 230)
-        R((x, 132 + (x % 5), x + 16, 138 + (x % 5)), fill=TOIT)
+    # skiffs d'aviron sur l'Erdre (ref. photo, écho au boss Le Rameur)
+    for x, y in ((28, 132), (140, 148), (196, 168)):
+        R((x, y + 6, x + 24, y + 9), fill=TOIT)      # coque
+        R((x + 4, y, x + 8, y + 6), fill=OMBRE)      # rameur 1
+        R((x + 13, y, x + 17, y + 6), fill=OMBRE)     # rameur 2
+        R((x - 2, y + 4, x + 4, y + 5), fill=EAU2)   # avirons
+        R((x + 20, y + 4, x + 26, y + 5), fill=EAU2)
+        R((x - 6, y + 9, x + 30, y + 10), fill=EAU2) # sillage
     save(im, "cour_far", False)
 
     # ---- near : quai, rambardes bois, bancs, bateau amarré
@@ -108,6 +130,11 @@ def stage_erdtre():
     im, d = make(pal2)
     R = d.rectangle
     rng = random.Random(21)
+    # arbre du quai (ref. photo : chemin bordé d'arbres)
+    R((16, 108, 22, 146), fill=BOIS)          # tronc
+    R((6, 88, 34, 110), fill=PLANTE)          # feuillage
+    R((10, 80, 30, 92), fill=PLANTE)
+    R((14, 84, 26, 90), fill=PLANTE)
     # quai (sol) à partir de la rangée 158
     R((0, 158, W, H), fill=PIERRE)
     for y in range(158, H, 8):  # pavés
@@ -189,10 +216,11 @@ def stage_marche():
         bx += bw
     R((0, 130, W, H), fill=PIERRE2)   # mur bas de la place
     R((0, 130, W, 133), fill=PIERRE)
-    # église/beffroi central
+    # église/beffroi central à flèche pointue (Saint-Jo, ref. photo)
     R((96, 20, 140, 66), fill=EGL)
-    R((104, 4, 132, 24), fill=ARDOISE)
-    R((114, 10, 122, 20), fill=ARDOISE)
+    R((106, 10, 130, 24), fill=ARDOISE)     # clocher
+    R((110, 4, 126, 10), fill=ARDOISE)      # flèche
+    R((114, 0, 122, 4), fill=ARDOISE)        # pointe
     R((100, 66, 136, 70), fill=PIERRE2)
     R((108, 30, 128, 44), fill=MUR)      # horloge
     R((112, 34, 124, 40), fill=ARDOISE)
@@ -315,6 +343,12 @@ def stage_rue():
                     R((wx + 1, wy + 1, wx + 4, wy + 4), fill=LUM)
         R((bx + 2, 96, bx + bw - 2, 150), fill=DEV)  # rez-de-chaussée
         bx += bw
+    # fresque de quartier sur une façade (ref. photo)
+    R((96, 44, 148, 92), fill=FAC)
+    R((104, 52, 122, 66), fill=ERO)
+    R((124, 58, 140, 74), fill=NEG)
+    R((108, 70, 126, 84), fill=EJA)
+    R((128, 48, 138, 56), fill=NEB)
     R((0, 150, W, H), fill=NUIT)     # chaussée au fond
     R((0, 150, W, 154), fill=METAL)  # trottoir opposé
     for x in range(0, W, 36):        # marquage central
@@ -325,18 +359,30 @@ def stage_rue():
     R((12, 100, 88, 116), fill=DEV)
     R((14, 100, 86, 114), fill=EJA)
     R((20, 104, 80, 110), fill=NEB)
-    # néons UFO
-    R((98, 104, 104, 112), fill=NEO)
-    R((108, 104, 114, 112), fill=NEO)
+    # terrasse de la brasserie, côté opposé (ref. photo)
+    R((20, 140, 40, 146), fill=LUM)
+    R((28, 146, 32, 150), fill=NUIT)
+    R((46, 142, 58, 148), fill=LUM)
+    R((50, 148, 54, 150), fill=NUIT)
+    # TATA BO BUN (enseigne colorée, ref. photo)
+    R((92, 98, 138, 114), fill=ERO)
+    R((95, 101, 135, 111), fill=NEB)
+    R((95, 104, 135, 106), fill=NEG)
+    R((99, 107, 131, 109), fill=EJA)
     # KEBAB
-    R((120, 98, 188, 116), fill=ERO)
-    R((124, 102, 184, 112), fill=NEB)
+    R((144, 98, 196, 116), fill=ERO)
+    R((148, 102, 192, 112), fill=NEB)
     # vitrine du burger (le but !) — enseigne burger
     R((200, 98, 252, 150), fill=METAL)
     R((204, 102, 248, 130), fill=LUM)
     R((214, 108, 238, 120), fill=ERO)      # burger enseigne
     R((222, 112, 230, 116), fill=NEB)
     R((216, 104, 236, 122), fill=DEV)
+    # BIBLIOTHÈQUE 1001 PAGES (enseigne à livres, ref. photo)
+    R((206, 84, 246, 94), fill=NEG)
+    R((209, 87, 243, 91), fill=NEB)
+    for bx, bc in ((212, ERO), (218, EJA), (224, ERO), (230, EJA), (236, ERO)):
+        R((bx, 88, bx + 3, 91), fill=bc)   # tranches de livres
     save(im, "cantine_far", False)
 
     # ---- near : trottoir, scooter, panonceaux, feux
