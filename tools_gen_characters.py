@@ -16,7 +16,7 @@ import os
 from PIL import Image, ImageDraw
 
 OUTDIR = os.environ.get("PORTERIE_GRAPHICS", "/workspace/porterie/graphics")
-GLOBAL_OUTLINE = (24, 20, 30)
+GLOBAL_OUTLINE = (16, 13, 20)
 WHITE = (245, 245, 245)
 EYE = (30, 25, 35)
 MOUTH = (60, 40, 40)
@@ -72,7 +72,8 @@ class Pen:
                 self.d.rectangle((x, y, x, y), fill=c)
 
     def limb(self, pts, w, col):
-        """Membre épais : pinceau carré suivant une polyligne de jointures."""
+        """Membre épais : pinceau à coins arrondis suivant une polyligne
+        de jointures (extrémités bombées, style référence)."""
         c = tuple(col)
         self.mats.add(c)
         h = max(w // 2, 0)
@@ -83,6 +84,11 @@ class Pen:
                 x = int(round(x0 + (x1 - x0) * t))
                 y = int(round(y0 + (y1 - y0) * t))
                 self.plain(x - h, y - h, x - h + w - 1, y - h + w - 1, c)
+                if w >= 4:                      # coins arrondis sans trouer dessous
+                    for cx, cy in ((x - h, y - h), (x - h + w - 1, y - h),
+                                   (x - h, y - h + w - 1), (x - h + w - 1, y - h + w - 1)):
+                        if self.im.getpixel((cx, cy))[:3] == c:
+                            self.clear(cx, cy)
 
     def smear(self, x0, y0, x1, y1):
         """Traits de vitesse blancs derrière un coup."""
@@ -127,8 +133,8 @@ class Pen:
                         px[x, y] = GLOBAL_OUTLINE + (255,)
         # cel : soleil en haut à gauche — éclairci les bords haut/gauche,
         # assombri les bords bas/droite, coins en ton de base (3 tons max)
-        lmap = {c: light(c, 42) for c in self.mats}
-        dmap = {c: dark(c, 34) for c in self.mats}
+        lmap = {c: light(c, 55) for c in self.mats}
+        dmap = {c: dark(c, 45) for c in self.mats}
         for y in range(H):
             for x in range(W):
                 r, g, b, a = px[x, y]
@@ -211,144 +217,189 @@ def sheet(frames, path, frame_h=None):
 
 # ============================================================ tête + visage
 def draw_face(p, cx, cy, look, expr="neutral", facing=1):
-    """Tête : visage, œil + reflet, sourcil, nez, bouche, coiffe.
-    cy = sommet du crâne ; le visage fait 11 px de large, 10 de haut."""
+    """Tête référence : visage 13x11, grands yeux brillants à pupille blanche,
+    sourcil, nez, bouche expressive, coiffe détaillée. cy = sommet du visage."""
     hair, skin = look["hair"], look["skin"]
     sh = dark(skin)
 
-    # capuche / cheveux longs dessinés SOUS le visage
+    # capuche baissée / capuche / chignon dessinés SOUS le visage
+    if look.get("hood_down"):                     # capuche baissée (Newa)
+        p.rrect(cx - 8, cy + 8, cx + 8, cy + 15, look["torso"], r=2)
+        p.plain(cx - 8, cy + 14, cx + 8, cy + 15, dark(look["torso"]))
     if look.get("hood"):
-        p.rrect(cx - 7, cy - 4, cx + 6, cy + 4, look["torso"], r=2)
-        p.plain(cx - 7, cy + 4, cx + 6, cy + 5, dark(look["torso"]))
+        p.rrect(cx - 8, cy - 4, cx + 7, cy + 5, look["torso"], r=2)
+        p.plain(cx - 8, cy + 5, cx + 7, cy + 6, dark(look["torso"]))
     if look.get("bun"):
-        p.rrect(cx - 3, cy - 6, cx + 3, cy - 3, hair, r=2)
-        p.rrect(cx - 6, cy - 4, cx + 6, cy + 1, hair, r=2)
-        p.plain(cx - 6, cy + 1, cx - 5, cy + 7, hair)
-        p.plain(cx + 5, cy + 1, cx + 6, cy + 5, hair)
+        p.rrect(cx - 3, cy - 7, cx + 4, cy - 3, hair, r=2)
+        p.rrect(cx - 7, cy - 4, cx + 7, cy + 2, hair, r=2)
+        p.plain(cx - 7, cy + 2, cx - 6, cy + 8, hair)
+        p.plain(cx + 6, cy + 2, cx + 7, cy + 6, hair)
 
-    # visage
-    p.rrect(cx - 5, cy, cx + 5, cy + 9, skin, r=2)
-    p.px(cx + 5, cy + 5, sh)                     # nez
-    p.px(cx - 4, cy + 5, sh)                     # oreille
+    # visage 13x11
+    p.rrect(cx - 6, cy, cx + 6, cy + 10, skin, r=2)
+    p.px(cx + 6, cy + 6, sh)                     # nez
+    p.px(cx - 5, cy + 6, sh)                     # oreille
+    p.plain(cx - 4, cy + 10, cx + 4, cy + 10, sh)  # ombre du menton
 
-    # sourcil + œil (regard vers la droite)
-    if expr in ("angry", "focus"):          # sourcil froncé (garde, colère)
+    # sourcil
+    if expr in ("angry", "focus"):
         p.px(cx + 1, cy + 3, EYE)
-        p.plain(cx + 2, cy + 2, cx + 4, cy + 2, EYE)
+        p.plain(cx + 2, cy + 2, cx + 5, cy + 2, EYE)
     elif expr == "hurt":
         p.plain(cx + 1, cy + 3, cx + 2, cy + 2, EYE)
-        p.px(cx + 3, cy + 3, EYE)
+        p.px(cx + 4, cy + 3, EYE)
     else:
-        p.plain(cx + 1, cy + 2, cx + 3, cy + 2, EYE)
-    if expr == "effort":                    # yeux fermés dans l'effort
-        p.plain(cx + 2, cy + 4, cx + 4, cy + 4, EYE)
+        p.plain(cx + 1, cy + 2, cx + 4, cy + 2, EYE)
+
+    # grand œil brillant (pupille blanche, style référence)
+    if expr == "effort":
+        p.plain(cx + 2, cy + 5, cx + 4, cy + 5, EYE)   # œil fermé
     else:
-        p.plain(cx + 2, cy + 4, cx + 3, cy + 5, EYE)  # œil
-        p.px(cx + 3, cy + 4, WHITE)                  # reflet
+        p.plain(cx + 2, cy + 4, cx + 4, cy + 6, EYE)
+        p.px(cx + 3, cy + 5, WHITE)
+        p.px(cx + 4, cy + 4, WHITE)
 
     # bouche
-    if expr in ("shout", "effort"):         # bouche ouverte sur les coups
-        p.plain(cx + 1, cy + 7, cx + 4, cy + 9, MOUTH)
-        p.px(cx + 2, cy + 7, WHITE)
+    if expr in ("shout", "effort"):
+        p.plain(cx + 2, cy + 8, cx + 5, cy + 10, MOUTH)
+        p.px(cx + 3, cy + 8, WHITE)
     elif expr == "hurt":
-        p.plain(cx + 1, cy + 8, cx + 3, cy + 8, MOUTH)
-        p.px(cx + 4, cy + 7, MOUTH)
+        p.plain(cx + 2, cy + 9, cx + 4, cy + 9, MOUTH)
+        p.px(cx + 5, cy + 8, MOUTH)
     elif expr == "grin":
-        p.plain(cx + 1, cy + 7, cx + 4, cy + 8, MOUTH)
-        p.px(cx + 3, cy + 7, WHITE)
+        p.plain(cx + 2, cy + 8, cx + 5, cy + 9, MOUTH)
+        p.px(cx + 4, cy + 8, WHITE)
     else:
-        p.plain(cx + 2, cy + 8, cx + 4, cy + 8, sh)
+        p.plain(cx + 3, cy + 9, cx + 5, cy + 9, sh)
 
     # moustache / barbe
     if look.get("mustache"):
-        p.plain(cx + 1, cy + 6, cx + 4, cy + 7, dark(hair))
+        p.plain(cx + 1, cy + 7, cx + 5, cy + 8, dark(hair))
     if look.get("beard"):
-        p.plain(cx - 3, cy + 6, cx + 5, cy + 9, hair)
-        p.plain(cx + 2, cy + 8, cx + 4, cy + 8, sh)
+        p.plain(cx - 4, cy + 7, cx + 6, cy + 10, hair)
+        p.plain(cx + 3, cy + 9, cx + 5, cy + 9, sh)
 
     # coiffe
-    if look.get("toque"):                                 # toque blanche (Kebabier)
-        p.rrect(cx - 5, cy - 7, cx + 4, cy - 2, WHITE, r=1)
-        p.plain(cx - 5, cy - 2, cx + 4, cy - 1, (215, 215, 220))
-        p.plain(cx - 4, cy - 6, cx + 3, cy - 5, (215, 215, 220))
-    elif look.get("hat"):                                   # bonnet (Newa)
+    if look.get("toque"):                                 # toque (Kebabier)
+        p.rrect(cx - 6, cy - 9, cx + 5, cy - 2, WHITE, r=1)
+        p.plain(cx - 6, cy - 2, cx + 5, cy - 1, (215, 215, 220))
+        p.plain(cx - 5, cy - 8, cx + 4, cy - 7, (215, 215, 220))
+    elif look.get("hat"):                                   # bonnet
         col = look["hat"]
-        p.rrect(cx - 6, cy - 2, cx + 6, cy + 2, col, r=2)
-        p.plain(cx - 6, cy + 1, cx + 6, cy + 2, dark(col))  # rebord
-        p.px(cx, cy - 3, WHITE)                            # pompon
-    elif look.get("cap"):                                  # casquette
+        p.rrect(cx - 7, cy - 3, cx + 7, cy + 2, col, r=2)
+        p.plain(cx - 7, cy + 1, cx + 7, cy + 2, dark(col))
+        p.px(cx, cy - 4, WHITE)
+    elif look.get("cap"):                                   # casquette
         col = look["cap"]
-        p.rrect(cx - 6, cy - 3, cx + 5, cy + 1, col, r=2)
-        p.plain(cx + 2, cy, cx + 8, cy + 1, col)            # visière
-        p.plain(cx + 2, cy, cx + 8, cy, light(col))
-        p.px(cx - 1, cy - 3, light(col))                    # bouton
+        p.rrect(cx - 7, cy - 3, cx + 6, cy + 2, col, r=2)
+        p.plain(cx + 3, cy + 1, cx + 9, cy + 2, col)        # visière
+        p.plain(cx + 3, cy + 1, cx + 9, cy + 1, light(col))
+        p.px(cx - 1, cy - 3, light(col))
     elif look.get("hood"):
         col = look["torso"]
-        p.rrect(cx - 6, cy - 3, cx + 5, cy + 1, col, r=1)   # capuche posée
-        p.plain(cx - 6, cy + 1, cx + 5, cy + 2, dark(col))
-        p.px(cx - 2, cy + 8, WHITE)                         # cordons
-        p.px(cx + 1, cy + 8, WHITE)
+        p.rrect(cx - 7, cy - 3, cx + 6, cy + 2, col, r=1)  # capuche posée
+        p.plain(cx - 7, cy + 2, cx + 6, cy + 3, dark(col))
+        p.px(cx - 2, cy + 9, WHITE)                         # cordons
+        p.px(cx + 1, cy + 9, WHITE)
     elif not look.get("bun"):
-        p.rrect(cx - 6, cy - 3, cx + 6, cy + 1, hair, r=2)  # cheveux
-        p.plain(cx - 6, cy + 1, cx - 5, cy + 3, hair)       # patte
+        p.rrect(cx - 7, cy - 3, cx + 7, cy + 2, hair, r=2)  # cheveux
+        p.plain(cx - 7, cy + 2, cx - 6, cy + 4, hair)       # patte
         if look.get("spiky"):
-            for i, sx in enumerate(range(cx - 4, cx + 6, 3)):
-                ty = max(cy - 4 + (i % 2), 0)
-                p.plain(sx, ty, sx, cy - 3, hair)
+            for i, sx in enumerate(range(cx - 5, cx + 7, 3)):
+                ty = max(cy - 5 + (i % 2), 0)
+                p.plain(sx, ty, sx, cy - 4, hair)
                 p.px(sx, ty, light(hair))
 
-    p.plain(cx - 2, cy + 10, cx + 2, cy + 11, skin)          # cou
-    p.plain(cx - 2, cy + 11, cx + 2, cy + 11, sh)
+    if look.get("hood_down"):                     # cordons rouges (Newa)
+        p.px(cx - 2, cy + 9, (198, 42, 46))
+        p.px(cx + 1, cy + 9, (198, 42, 46))
+    p.plain(cx - 2, cy + 11, cx + 2, cy + 12, skin)          # cou
+    p.plain(cx - 2, cy + 12, cx + 2, cy + 12, sh)
 
 
-# ============================================================ membres
 def draw_arm(p, sh, elb, hnd, look, fist=True, big=False):
-    """Bras en trois segments : manche, avant-bras, poing."""
+    """Bras fuselé : deltoïde bombé, biceps, avant-bras plus fin, poing lisible."""
     sleeve = look["skin"] if look.get("skin_top") else look["torso"]
     fore = look["skin"] if look.get("skin_top") else sleeve
     fi = look.get("glove", look["skin"])
-    p.limb([sh, elb], 4, sleeve)
-    p.limb([elb, hnd], 3, fore)
+    p.limb([sh, sh], 6, sleeve)                         # bombé du deltoïde
+    p.limb([sh, elb], 5, sleeve)                        # bras (biceps)
+    p.limb([elb, hnd], 4, fore)                          # avant-bras plus fin
     p.px(elb[0], elb[1] + 1, dark(sleeve))              # pli du coude
+    bx = (sh[0] + elb[0]) // 2
+    by = min(sh[1], elb[1]) - 1
+    p.px(bx, by, light(sleeve))                         # reflet du biceps
     if fist:
         r = 3 if big else 2
         p.rrect(hnd[0] - r, hnd[1] - r, hnd[0] + r, hnd[1] + r, fi, r=1)
+        p.plain(hnd[0] - r + 1, hnd[1] - r, hnd[0] + r - 1, hnd[1] - r, light(fi))
+        p.px(hnd[0] + r - 1, hnd[1] - r + 1, dark(fi))  # phalange
         if look.get("glove_pad"):                     # bande des gants de boxe
             p.plain(hnd[0] - r, hnd[1] + r - 1, hnd[0] + r, hnd[1] + r, look["glove_pad"])
+            p.plain(hnd[0] - r, hnd[1] - r + 1, hnd[0] - r + 1, hnd[1] + r - 2,
+                    look["glove_pad"])                 # pouce du gant
 
 
 def draw_leg(p, hip, knee, ank, look, boot_h=4):
-    """Jambe : cuisse, mollet, bottine (le bas de la semelle = ank.y + boot_h).
-    look["shorts"] : short + mollets nus (pieds nus si boots = peau)."""
-    PA, BO = look["pants"], look["boots"]
-    p.limb([hip, knee], 5, PA)
+    """Jambe fuselée : cuisse large, mollet fin, pied détaillé.
+    Le bas du pied = ank.y + boot_h (ligne de base inchangée).
+    look["shorts"] : short + mollets nus ; look["barefoot"] : pieds nus orteils."""
+    PA = look["pants"]
+    p.limb([hip, knee], 6, PA)                          # cuisse
     if look.get("shorts"):
         mid = (knee[0], (knee[1] + ank[1]) // 2)
-        p.limb([knee, mid], 4, look["skin"])
+        p.limb([knee, mid], 4, look["skin"])            # mollet nu
         p.limb([mid, ank], 4, look["skin"])
-        p.px(knee[0], knee[1] + 1, dark(look["skin"]))  # pli du genou
+        fold = dark(look["skin"])
+        foot = look["skin"]
     else:
         p.limb([knee, ank], 4, PA)
-        p.px(knee[0], knee[1] + 1, dark(PA))             # pli du genou
+        fold = dark(PA)
+        foot = look["boots"]
+    p.px(knee[0], knee[1] + 1, fold)                    # pli du genou
     ax, ay = ank
-    p.rrect(ax - 3, ay, ax + 3, ay + boot_h, BO, r=1)
-    p.plain(ax - 3, ay + boot_h, ax + 3, ay + boot_h, dark(BO))  # semelle
+    if look.get("barefoot"):                            # pied nu + orteils
+        p.rrect(ax - 3, ay, ax + 4, ay + boot_h, foot, r=1)
+        p.plain(ax + 1, ay + boot_h, ax + 4, ay + boot_h, dark(foot))
+        p.px(ax + 3, ay + boot_h - 1, dark(foot))        # orteils
+        p.px(ax + 1, ay + boot_h - 1, dark(foot))
+        p.px(ax - 3, ay + 1, dark(foot))                 # talon
+    else:                                               # bottine : nez + semelle
+        p.rrect(ax - 3, ay, ax + 4, ay + boot_h, foot, r=1)
+        p.plain(ax + 1, ay, ax + 4, ay + 1, light(foot))
+        p.plain(ax - 3, ay + boot_h, ax + 4, ay + boot_h, dark(foot))
 
 
 # ============================================================ torse
 def draw_torso(p, cx, top, bot, w, look):
+    """Torse trapézoïdal : épaules larges, taille resserrée (style référence)."""
     skin = look["skin"]
     skin_top = look.get("skin_top", False)
     col = skin if skin_top else look["torso"]
     hw = w // 2
-    p.rrect(cx - hw, top, cx + hw, bot, col, r=2)
+    ww = max(hw - 3, 3)                            # taille bien resserrée
+    p.rect(cx - hw, top, cx + hw, top + 5, col)    # carrure (épaules)
+    p.rect(cx - hw + 1, top + 6, cx + hw - 1, bot - 4, col)
+    p.rect(cx - ww, bot - 3, cx + ww, bot, col)    # taille
+    p.px(cx - hw, top, dark(col))                 # épaules tombées
+    p.px(cx + hw, top, dark(col))
+    p.clear(cx - hw, top + 6)                     # échancrure de taille
+    p.clear(cx + hw, top + 6)
+    if look.get("camo"):                           # taches de camouflage (Oize)
+        for ox, oy in ((cx - 4, bot - 6), (cx + 1, bot - 8), (cx - 1, bot - 3),
+                       (cx + 3, bot - 4), (cx - 5, bot - 2)):
+            p.px(ox, oy, (35, 70, 40))
+            p.px(ox + 1, oy, (120, 150, 80))
     if skin_top:                                   # torse nu (Oize)
-        p.plain(cx - hw + 2, top + 3, cx - 1, top + 3, light(skin))
-        p.plain(cx + 1, top + 3, cx + hw - 2, top + 3, light(skin))
-        p.plain(cx - hw + 2, top + 4, cx + hw - 2, top + 4, dark(skin))
-        p.plain(cx, top + 6, cx, bot - 2, dark(skin))   # abdos
-        p.dither(cx - hw + 2, top + 7, cx - 2, bot - 2, dark(skin), step=3)
-        p.dither(cx + 2, top + 7, cx + hw - 2, bot - 2, dark(skin), step=3)
+        p.plain(cx - hw + 2, top + 2, cx - 1, top + 2, light(skin))   # pecs
+        p.plain(cx + 1, top + 2, cx + hw - 2, top + 2, light(skin))
+        p.plain(cx - hw + 2, top + 3, cx + hw - 2, top + 3, dark(skin))
+        p.plain(cx - hw + 3, top + 4, cx + hw - 3, top + 4, dark(skin))
+        p.plain(cx, top + 6, cx, bot - 2, dark(skin))      # ligne des abdos
+        for ay2 in range(top + 7, bot - 2, 3):            # carrés d'abdos
+            p.px(cx - 2, ay2, dark(skin))
+            p.px(cx + 2, ay2 + 1, dark(skin))
+        p.px(cx - hw + 2, top + 6, light(skin))            # reflet oblique
     else:
         p.dither(cx - hw + 2, top + 5, cx + hw - 2, bot - 3, light(col), step=3)
         p.plain(cx - hw + 1, top, cx + hw - 1, top + 1, dark(col))   # col
@@ -383,7 +434,7 @@ def draw_torso(p, cx, top, bot, w, look):
             p.plain(cx - hw + 1, bot - 2, cx + hw - 1, bot, (198, 42, 46))
             for hx in range(cx - hw + 2, cx + hw - 2, 4):
                 p.px(hx, bot - 1, WHITE)
-    p.plain(cx - hw + 1, bot, cx + hw - 1, bot, dark(look["pants"]))  # ceinture
+    p.plain(cx - ww, bot, cx + ww, bot, dark(look["pants"]))  # ceinture
 
 
 # ============================================================ héros 48x48
@@ -944,11 +995,13 @@ if __name__ == "__main__":
     #         short beige, pieds nus, bonnet rouge (hero1, ref. planche 30373)
     newa = dict(hair=(139, 90, 43), skin=(244, 205, 168), torso=(30, 42, 74),
                 pants=(224, 208, 164), boots=(244, 205, 168), emblem=(72, 176, 82),
-                dino=True, hat=(198, 42, 46), shorts=True, shirt=(45, 90, 60))
+                dino=True, hem=True, shorts=True, barefoot=True,
+                hood_down=True, shirt=(45, 90, 60))
     # Oize : torse nu, short camo, gants de boxe blancs à bande noire (hero2, ref. 30374)
     oize = dict(hair=(55, 38, 28), skin=(245, 195, 155), torso=(245, 195, 155),
-                pants=(70, 115, 65), boots=(212, 162, 122), skin_top=True,
-                spiky=True, big=True, glove=(240, 238, 230), glove_pad=(40, 40, 45))
+                pants=(70, 115, 65), boots=(245, 195, 155), skin_top=True,
+                spiky=True, big=True, camo=True, barefoot=True,
+                glove=(240, 238, 230), glove_pad=(40, 40, 45))
 
     sheet(pad64(hero48(newa)), f"{OUTDIR}/hero1.bmp", 64)
     sheet(pad64(hero48(oize)), f"{OUTDIR}/hero2.bmp", 64)
