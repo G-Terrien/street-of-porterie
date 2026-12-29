@@ -19,6 +19,7 @@ def save(im, name, transparent_ok):
     if not transparent_ok:
         px = im.load()
         assert not any(px[x, y] == 0 for y in range(H) for x in range(W)), f"{name}: index 0"
+    assert len(im.getcolors()) <= 16, f"{name}: {len(im.getcolors())} couleurs"
     im.save(f"{OUT}/{name}.bmp")
     with open(f"{OUT}/{name}.json", "w") as f:
         json.dump({"type": "regular_bg", "height": H}, f, indent=4)
@@ -125,7 +126,7 @@ def stage_erdtre():
             (180, 175, 170), # 12 lampe
             (250, 240, 190), # 13 lumière
             (105, 98, 92),   # 14 bord pierre
-            (75, 70, 66)]    # 15 pavé foncé
+            (152, 144, 136)]  # 15 pavé foncé (contraste faible)
     PIERRE, JOINT, PAVE, BOIS, BOIS2, OMB, COQUE, BLANC, LAMP, PLANTE, FLEUR, LAMP2, LUM, BORD, PAVE2 = range(1, 16)
     im, d = make(pal2)
     R = d.rectangle
@@ -178,8 +179,8 @@ def stage_erdtre():
 def stage_marche():
     # ---- far : mairie/église + maisons + ÉCOLE + place
     pal = [(255, 0, 255),
-           (130, 165, 225),  # 1 ciel
-           (170, 200, 240),  # 2 ciel clair
+           (150, 192, 235),  # 1 ciel matinal
+           (205, 228, 250),  # 2 ciel clair
            (235, 235, 240),  # 3 nuages
            (205, 190, 165),  # 4 pierre
            (170, 155, 135),  # 5 pierre ombre
@@ -253,7 +254,7 @@ def stage_marche():
             (170, 175, 185),  # 10 caisses
             (205, 200, 195),  # 11 sol clair
             (150, 148, 145),  # 12 sol joints
-            (90, 90, 95),     # 13 sol foncé
+            (168, 164, 158),  # 13 sol foncé (contraste faible)
             (250, 180, 80),   # 14 pain
             (230, 230, 235)]  # 15 nappe
     BOIS, BOIS2, STO, STOB, OMB, FJ, FO, FP, LEG, CAISSE, SOL, JOINT, SOL2, PAIN, NAPPE = range(1, 16)
@@ -359,6 +360,7 @@ def stage_rue():
     R((12, 100, 88, 116), fill=DEV)
     R((14, 100, 86, 114), fill=EJA)
     R((20, 104, 80, 110), fill=NEB)
+    R((16, 116, 84, 118), fill=EJA)                     # halo néon UFO
     # terrasse de la brasserie, côté opposé (ref. photo)
     R((20, 140, 40, 146), fill=LUM)
     R((28, 146, 32, 150), fill=NUIT)
@@ -369,9 +371,11 @@ def stage_rue():
     R((95, 101, 135, 111), fill=NEB)
     R((95, 104, 135, 106), fill=NEG)
     R((99, 107, 131, 109), fill=EJA)
+    R((95, 114, 135, 116), fill=NEG)                    # halo néon Tata Bo Bun
     # KEBAB
     R((144, 98, 196, 116), fill=ERO)
     R((148, 102, 192, 112), fill=NEB)
+    R((146, 116, 194, 118), fill=ERO)                   # halo néon kebab
     # vitrine du burger (le but !) — enseigne burger
     R((200, 98, 252, 150), fill=METAL)
     R((204, 102, 248, 130), fill=LUM)
