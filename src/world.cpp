@@ -11,6 +11,7 @@
 #include "bn_sprite_items_impact.h"
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_burger.h"
+#include "bn_sprite_items_crate.h"
 #include "bn_sprite_items_heart.h"
 #include "bn_sprite_items_hpbar.h"
 #include "bn_sprite_items_hpbar_gold.h"
@@ -89,6 +90,14 @@ void spawn_wave(world& w)
         e.sprite = d.item->create_sprite(0, 0, 0);
         w.enemies.push_back(e);
     }
+    if(w.wave_idx % 2 == 1 && w.wave_idx < 5 && ! w.crates.full())
+    {
+        crate c;
+        c.x = w.cam_x + 220 + w.rng.get_int(30);
+        c.y = floor_top + 20 + w.rng.get_int(30);
+        c.sprite = bn::sprite_items::crate.create_sprite(0, 0);
+        w.crates.push_back(c);
+    }
     bn::sound_items::sfx_wave.play();
     ++w.wave_idx;
 }
@@ -116,7 +125,9 @@ void kill_entity(world& w, entity& e, const enemy_def& d)
     w.score += d.score;
     bn::sound_items::sfx_ko.play();
     spawn_fx(w, e.x, e.y - 16);
-    if(! w.pickups.full() && w.rng.get_int(100) < 22 + w.level * 8)
+    if(! w.pickups.full() &&
+       w.rng.get_int(100) < 22 + w.level * 8 +
+       (w.difficulty == 0 ? 8 : (w.difficulty == 2 ? -4 : 0)))
     {
         pickup pk;
         pk.x = e.x;
@@ -196,6 +207,19 @@ int count_attackers(const world& w)
     return n;
 }
 
+int scaled_dmg(const world& w, int dmg)
+{
+    if(w.difficulty == 0)
+    {
+        return dmg * 3 / 4;
+    }
+    if(w.difficulty == 2)
+    {
+        return dmg * 5 / 4;
+    }
+    return dmg;
+}
+
 void hurt_player(world& w, int dmg, int dir, bool knockdown)
 {
     if(w.piframe > 0 || w.pstate_ == pstate::DOWN || w.player_dead)
@@ -203,6 +227,7 @@ void hurt_player(world& w, int dmg, int dir, bool knockdown)
         return;
     }
     w.php -= dmg;
+    w.perfect = false;
     w.shake = bn::max(w.shake, 6);
     bn::sound_items::sfx_hurt.play();
     spawn_fx(w, w.px, w.py - 20);
@@ -267,7 +292,7 @@ void projectiles_update(world& w)
         }
         if(bn::abs(p.x - w.px) < 12 && bn::abs(p.y - (w.py - 18)) < 16)
         {
-            hurt_player(w, 2 + w.level, p.vx < 0 ? 1 : -1, false);
+            hurt_player(w, scaled_dmg(w, 2 + w.level), p.vx < 0 ? 1 : -1, false);
             p.sprite.reset();
         }
     }
@@ -321,6 +346,51 @@ void player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
         {
             damage_boss(w, dmg);
             any_hit = true;
+        }
+    }
+
+    // caisses destructibles
+    for(crate& c : w.crates)
+    {
+        if(! c.sprite)
+        {
+            continue;
+        }
+        bn::fixed cdx = (c.x - w.px) * w.pfacing;
+        bool c_in = both_sides ? bn::abs(c.x - w.px) < range + 10
+                               : (cdx >= -10 && cdx <= range + 10);
+        if(c_in && bn::abs(c.y - w.py) < 22)
+        {
+            any_hit = true;
+            if(--c.hp <= 0)
+            {
+                c.sprite.reset();
+                w.score += 50;
+                bn::sound_items::sfx_ko.play();
+                spawn_fx(w, c.x, c.y - 16);
+                if(! w.pickups.full())
+                {
+                    pickup pk;
+                    pk.x = c.x;
+                    pk.y = c.y;
+                    pk.sprite = bn::sprite_items::burger.create_sprite(0, 0);
+                    w.pickups.push_back(pk);
+                }
+            }
+            else
+            {
+                bn::sound_items::sfx_block.play();
+            }
+        }
+    }
+
+    if(any_hit)
+    {
+        ++w.combo_hits;
+        w.combo_timer = 90;
+        if(knockdown && w.freeze < 2)
+        {
+            w.freeze = 2;   // hit-pause arcade
         }
     }
 
@@ -550,9 +620,17 @@ void enemies_update(world& w)
             --e.timer;
             if(e.timer <= 0)
             {
-                e.state = estate::ORBIT;
-                e.cooldown = 36;
-                e.guard_ready = (e.kind == ekind::DEFENSEUR);
+                if(e.state == estate::DOWN && w.rng.get_int(100) < 35)
+                {
+                    e.state = estate::WINDUP;   // wake-up attack
+                    e.timer = 18;
+                }
+                else
+                {
+                    e.state = estate::ORBIT;
+                    e.cooldown = 36;
+                    e.guard_ready = (e.kind == ekind::DEFENSEUR);
+                }
             }
             continue;
         }
@@ -578,7 +656,7 @@ void enemies_update(world& w)
             {
                 if(bn::abs(dx) < 26 && bn::abs(dy) < 14)
                 {
-                    hurt_player(w, d.damage + w.level, e.facing, d.armor);
+                    hurt_player(w, scaled_dmg(w, d.damage + w.level), e.facing, d.armor);
                 }
             }
             if(e.timer <= 0)
@@ -626,6 +704,27 @@ void enemies_update(world& w)
         }
 
         // escouade : slot libre => poursuite puis attaque ; sinon orbite
+        if(e.state == estate::ORBIT && e.hp == 1 && e.kind != ekind::DEFENSEUR &&
+           w.rng.get_int(100) < 2)
+        {
+            e.state = estate::FLEE;
+            e.timer = 45 + w.rng.get_int(30);
+            continue;
+        }
+
+        if(e.state == estate::FLEE)
+        {
+            --e.timer;
+            e.x -= e.facing * bn::fixed(1.6);
+            e.x = bn::clamp(e.x, bn::fixed(w.cam_x - 20), bn::fixed(w.cam_x + 260));
+            if(e.timer <= 0)
+            {
+                e.state = estate::ORBIT;
+                e.cooldown = 30;
+            }
+            continue;
+        }
+
         bool in_range = bn::abs(dx) < 24 && bn::abs(dy) < 12;
         if(in_range && e.cooldown <= 0 && attackers < max_attackers)
         {
@@ -709,7 +808,7 @@ void boss_update(world& w)
             b.x += b.facing * 4.5;
             if(bn::abs(w.px - b.x) < 30 && bn::abs(w.py - b.y) < 16)
             {
-                hurt_player(w, d.damage, b.facing, true);
+                hurt_player(w, scaled_dmg(w, d.damage), b.facing, true);
             }
             if(--w.boss_ptimer <= 0)
             {
@@ -771,7 +870,7 @@ void boss_update(world& w)
         case 2:  // onde sonique autour d'elle
             if(bn::abs(w.px - b.x) < 52 && bn::abs(w.py - b.y) < 22)
             {
-                hurt_player(w, d.damage, b.facing, true);
+                hurt_player(w, scaled_dmg(w, d.damage), b.facing, true);
             }
             if(w.boss_ptimer % 10 == 0)
             {
@@ -797,7 +896,7 @@ void boss_update(world& w)
             b.x += b.facing * 4;
             if(bn::abs(w.px - b.x) < 32 && bn::abs(w.py - b.y) < 18)
             {
-                hurt_player(w, d.damage, b.facing, true);
+                hurt_player(w, scaled_dmg(w, d.damage), b.facing, true);
             }
             if(--w.boss_ptimer <= 0)
             {
@@ -866,7 +965,11 @@ void boss_intro(world& w)
     const level_def& lv = level_def_of(w.level);
     const enemy_def& d = enemy_def_of(lv.boss);
     w.boss.kind = lv.boss;
-    w.boss.hp = d.hp;
+    w.boss.hp = scaled_dmg(w, d.hp * 10) / 10;   // PV boss selon la difficulté
+    if(w.boss.hp < 1)
+    {
+        w.boss.hp = 1;
+    }
     w.boss.x = w.cam_x + 250;
     w.boss.y = floor_top + 30;
     w.boss.facing = -1;
@@ -907,6 +1010,14 @@ void world_start(world& w)
     w.projectiles.clear();
     w.fxs.clear();
     w.pickups.clear();
+    for(crate& c : w.crates)
+    {
+        c.sprite.reset();
+    }
+    w.crates.clear();
+    w.combo_hits = 0;
+    w.combo_timer = 0;
+    w.bonus_pool = 0;
     w.wave_delay = 0;
     w.time_left = 240 * 60;
     w.boss_active = false;
@@ -984,6 +1095,11 @@ void world_clear(world& w)
         }
     }
     w.pickups.clear();
+    for(crate& c : w.crates)
+    {
+        c.sprite.reset();
+    }
+    w.crates.clear();
     w.far_bg.reset();
     w.near_bg.reset();
     bn::dmg_music::stop();
@@ -1051,14 +1167,21 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         if(w.boss.state == estate::DEAD && w.boss.timer <= 0)
         {
             w.phase_ = wphase::CLEAR;
-            w.phase_timer = 170;
-            w.score += (w.time_left / 60) * 10;  // bonus temps
+            w.bonus_pool = (w.time_left / 60) * 10;
+            w.phase_timer = 130 + (w.bonus_pool / 10) * 3;
             bn::dmg_music::stop();
             bn::dmg_music::play(bn::dmg_music_items::win, 1, false);
         }
         break;
     case wphase::CLEAR:
-        if(--w.phase_timer <= 0)
+        --w.phase_timer;
+        if(w.bonus_pool > 0 && (w.frames % 3) == 0)
+        {
+            w.score += 10;
+            w.bonus_pool -= 10;
+            bn::sound_items::sfx_block.play();
+        }
+        if(w.phase_timer <= 0 && w.bonus_pool <= 0)
         {
             out_level_done = true;
             return;
@@ -1080,6 +1203,15 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         w.player_dead = true;
         bn::dmg_music::stop();
         bn::dmg_music::play(bn::dmg_music_items::lose, 1, false);
+    }
+
+    if(w.combo_timer > 0)
+    {
+        --w.combo_timer;
+        if(w.combo_timer == 0)
+        {
+            w.combo_hits = 0;
+        }
     }
 
     if(! w.player_dead)
@@ -1226,6 +1358,7 @@ void world_draw(world& w)
         switch(e.state)
         {
         case estate::ORBIT: frame = 1 + ((w.frames / 7) % 3); break;
+        case estate::FLEE: frame = 1 + ((w.frames / 4) % 3); break;
         case estate::WINDUP: frame = 4; break;
         case estate::STRIKE: frame = 5; break;
         case estate::HURT:
@@ -1311,6 +1444,17 @@ void world_draw(world& w)
         }
     }
 
+    // caisses
+    for(crate& c : w.crates)
+    {
+        if(! c.sprite)
+        {
+            continue;
+        }
+        c.sprite->set_x(c.x - w.cam_x - 120 + sx);
+        c.sprite->set_y(c.y - 14 - 80 + sy);
+    }
+
     // pickups
     for(pickup& pk : w.pickups)
     {
@@ -1381,6 +1525,16 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
     tg.generate(0, -70, time_txt, out);
     tg.set_left_alignment();
 
+    // combo
+    if(w.combo_hits >= 2 && w.combo_timer > 0)
+    {
+        tg.set_center_alignment();
+        bn::string<10> cb = bn::to_string<3>(w.combo_hits);
+        cb += " HITS";
+        tg.generate(-96, 32, cb, out);
+        tg.set_left_alignment();
+    }
+
     // annonces de phase
     const level_def& lv = level_def_of(w.level);
     if(w.phase_ == wphase::INTRO)
@@ -1411,9 +1565,13 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
     else if(w.phase_ == wphase::CLEAR)
     {
         tg.set_center_alignment();
-        bn::string<20> bonus = "BONUS TEMPS +";
-        bonus += bn::to_string<8>((w.time_left / 60) * 10);
+        bn::string<20> bonus = "BONUS ";
+        bonus += bn::to_string<8>(w.bonus_pool);
         tg.generate(0, -18, bonus, out);
+        if(w.perfect)
+        {
+            tg.generate(0, -4, "PARFAIT !", out);
+        }
         tg.set_left_alignment();
     }
 
