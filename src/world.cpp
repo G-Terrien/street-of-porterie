@@ -890,6 +890,8 @@ namespace game
 void world_start(world& w)
 {
     const level_def& lv = level_def_of(w.level);
+    w.far_bg.reset();
+    w.near_bg.reset();
     w.far_bg = lv.far_bg->create_bg(8, -16);
     w.near_bg = lv.near_bg->create_bg(8, -48);
     w.px = 120;
