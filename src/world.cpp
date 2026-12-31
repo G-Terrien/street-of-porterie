@@ -12,6 +12,7 @@
 #include "bn_sprite_items_shadow.h"
 #include "bn_sprite_items_burger.h"
 #include "bn_sprite_items_crate.h"
+#include "bn_bg_palettes.h"
 #include "bn_sprite_items_heart.h"
 #include "bn_sprite_items_hpbar.h"
 #include "bn_sprite_items_hpbar_gold.h"
@@ -150,6 +151,11 @@ void damage_enemy(world& w, entity& e, int dmg, int dir, bool knockdown)
         e.guard_ready = false;
         bn::sound_items::sfx_block.play();
         spawn_fx(w, e.x - dir * 10, e.y - 18);
+        if(e.state != estate::DEAD && w.rng.get_int(100) < 55)
+        {
+            e.state = estate::WINDUP;   // contre du defenseur : punit le spam
+            e.timer = 30;
+        }
         return;
     }
 
@@ -615,6 +621,12 @@ void enemies_update(world& w)
 
         const enemy_def& d = enemy_def_of(e.kind);
 
+        if(e.hp <= d.grab_hp && d.grab_hp > 0 && e.state == estate::ORBIT &&
+           w.frames % 24 == 0)
+        {
+            spawn_fx(w, e.x, e.y - 44);   // indicateur de saisie
+        }
+
         if(e.state == estate::HURT || e.state == estate::DOWN)
         {
             --e.timer;
@@ -921,7 +933,16 @@ void boss_update(world& w)
         case 0:  // approche lente
             b.x += bn::clamp(dx, -d.speed, d.speed);
             b.y += bn::clamp(w.py - b.y, -d.speed, d.speed);
-            if(--w.boss_ptimer <= 0 || bn::abs(dx) < 90)
+            if(bn::abs(dx) < 38 && bn::abs(w.py - b.y) < 14)
+            {
+                // coup de broche au corps à corps
+                hurt_player(w, scaled_dmg(w, d.damage), b.facing, true);
+                bn::sound_items::sfx_ko.play();
+                spawn_fx(w, b.x + b.facing * 16, b.y - 24);
+                w.boss_pattern = 2;
+                w.boss_ptimer = 34;
+            }
+            else if(--w.boss_ptimer <= 0 || bn::abs(dx) < 90)
             {
                 w.boss_pattern = 1;
                 w.boss_ptimer = 26;
@@ -995,6 +1016,7 @@ void world_start(world& w)
     const level_def& lv = level_def_of(w.level);
     w.far_bg.reset();
     w.near_bg.reset();
+    bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
     w.far_bg = lv.far_bg->create_bg(8, -16);
     w.near_bg = lv.near_bg->create_bg(8, -48);
     w.px = 120;
@@ -1149,6 +1171,7 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
             {
                 w.phase_ = wphase::BOSS_INTRO;
                 w.phase_timer = 140;
+                bn::bg_palettes::set_fade(bn::color(8, 4, 16), bn::fixed(0.3));
             }
         }
         else
@@ -1167,6 +1190,7 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         if(w.boss.state == estate::DEAD && w.boss.timer <= 0)
         {
             w.phase_ = wphase::CLEAR;
+            bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
             w.bonus_pool = (w.time_left / 60) * 10;
             w.phase_timer = 130 + (w.bonus_pool / 10) * 3;
             bn::dmg_music::stop();
@@ -1258,7 +1282,7 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         if(bn::abs(pk.x - w.px) < 14 && bn::abs(pk.y - w.py) < 12)
         {
             w.php = bn::min(w.php + 30, hero_max_hp(w));
-            bn::sound_items::sfx_whistle.play();
+            bn::sound_items::sfx_special.play();
             pk.sprite.reset();
         }
     }
@@ -1518,12 +1542,15 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
     tg.generate(116, -70, score_txt, out);
     tg.set_left_alignment();
 
-    // chrono
-    bn::string<16> time_txt = "TEMPS ";
-    time_txt += bn::to_string<4>(w.time_left / 60);
-    tg.set_center_alignment();
-    tg.generate(0, -70, time_txt, out);
-    tg.set_left_alignment();
+    // chrono (clignote dans les 30 dernières secondes)
+    if(w.time_left > 30 * 60 || (w.frames / 8) % 2 == 0)
+    {
+        bn::string<16> time_txt = "TEMPS ";
+        time_txt += bn::to_string<4>(w.time_left / 60);
+        tg.set_center_alignment();
+        tg.generate(0, -70, time_txt, out);
+        tg.set_left_alignment();
+    }
 
     // combo
     if(w.combo_hits >= 2 && w.combo_timer > 0)
