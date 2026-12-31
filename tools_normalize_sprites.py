@@ -80,7 +80,7 @@ def process(name, target_h, n, walk, feet=FEET):
         g.putpalette(pal)
         if box:
             x0, y0, x1, y1 = box
-            crop = src.crop((x0, y0, x1 + 1, y1 + 1))
+            crop = src.crop((x0, i * 64 + y0, x1 + 1, i * 64 + y1 + 1))
             fh = y1 - y0 + 1
             if fh >= 30:
                 ratio = ref_h / fh      # pose debout : hauteur cible
