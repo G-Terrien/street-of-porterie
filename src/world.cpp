@@ -442,7 +442,10 @@ void player_update(world& w)
         w.py = bn::clamp(w.py, floor_top, floor_bottom);
         w.pstate_ = moving ? pstate::WALK : pstate::IDLE;
 
-        if(bn::keypad::a_pressed() && bn::keypad::b_pressed())
+        bool a_and_b = (bn::keypad::a_pressed() && bn::keypad::b_held()) ||
+                       (bn::keypad::b_pressed() && bn::keypad::a_held()) ||
+                       (bn::keypad::a_pressed() && bn::keypad::b_pressed());
+        if(a_and_b)
         {
             if(w.php > 12)
             {
@@ -455,6 +458,17 @@ void player_update(world& w)
         }
         else if(bn::keypad::b_pressed())
         {
+            if(w.combo_window > 0 && w.combo_step > 0)
+            {
+                // combo poing-poing-pied : coup de pied lanceur boosté
+                w.combo_window = 22;
+                bn::sound_items::sfx_whistle.play();
+            }
+            else
+            {
+                w.combo_step = 0;
+                w.combo_window = 0;
+            }
             w.pstate_ = pstate::KICK;
             w.ptimer = 20;
             bn::sound_items::sfx_punch.play();
@@ -485,6 +499,13 @@ void player_update(world& w)
         else if(s == pstate::KICK)
         {
             hit_at = 13; range = 34; dmg = 2; knockdown = true;
+            if(w.combo_window > 0 && w.combo_step > 0)
+            {
+                dmg = 3 + w.combo_step;      // pied combo : lanceur 360°
+                both = true;
+                w.combo_step = 0;
+                w.combo_window = 0;
+            }
         }
         else  // SPECIAL
         {
