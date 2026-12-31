@@ -1,352 +1,357 @@
-"""Générateur procédural de la bande-son DMG de Street of Porterie.
-Écrit 6 fichiers ProTracker .mod compatibles avec le convertisseur Butano
-(mod2dmg) en reprenant exactement les conventions des pistes existantes :
-  - canal 1 : mélodie (pulse, sample 1)
-  - canal 2 : contre-chant/harmonie (pulse, sample 2)
-  - canal 3 : basse (wave, sample 9)
-  - canal 4 : percussions noise (samples 16 kick / 22 hat / 24 snare)
-  - repos : effet E80 (note cut), volumes via Cxx
-Usage : python3 tools_gen_music.py [dossier_sortie=dmg_audio]
+"""Genere la bande-son DMG (GBT/Butano) de Street of Porterie en ProTracker .mod.
+
+Mapping canaux (audio DMG de la GBA via mod2gbt) :
+  canal 1 (index 0) = pulse, melodie        (samples 1-4 = duty)
+  canal 2 (index 1) = pulse, contre-chant   (samples 1-4 = duty)
+  canal 3 (index 2) = wave, basse           (samples 8-15 = formes d'onde DMG)
+  canal 4 (index 3) = noise, percussions    (samples 16-31 = bruits DMG)
+
+Les "samples" du MOD sont des selecteurs d'instruments materiel : les formes
+d'onde (carre/triangle) et le bruit blanc filtre sont synthetises par le DMG
+lui-meme, aucun echantillon importe.
+
+Effets utilises (sous-ensemble mod2gbt) : notes, volume Cxx, tempo Fxx,
+coupure E8x, boucle B00. Aucun autre effet n'est ecrit (controle par check()).
+
+Themes : chiptune arcade annees 2000 facon Final Fight One.
+Cellule signature "theme des burgers" (tonique, tonique, 6te, 7e, tonique)
+partagee par cour (C5 C5 A4 B4 C5), cantine (A4 A4 F4 G4 A4) et boss
+(A3 A3 F3 G3 A3).
 """
-import struct
-import sys
 import os
+import struct
 
-OUTDIR = sys.argv[1] if len(sys.argv) > 1 else "dmg_audio"
+OUT = os.environ.get("PORTERIE_AUDIO", os.path.join(os.path.dirname(os.path.abspath(__file__)), "dmg_audio"))
 
-# Table des périodes Amiga standard (C-1 .. B-3), index = demi-tons depuis C-1
+NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 PERIODS = [
-    856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 454,
-    428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,
-    214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113,
+    1712, 1616, 1524, 1440, 1356, 1280, 1208, 1140, 1076, 1016, 960, 907,  # C3..B3
+    856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,  # C4..B4
+    428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,  # C5..B5
 ]
-# index par note : 0=C..11=B ; octave 1..3
+NOTE_IDX = {f"{NAMES[i % 12]}{3 + i // 12}": i for i, p in enumerate(PERIODS)}
+KIT = {"kick": 16, "snare": 24, "hat": 22}
+
+# instruments (selecteurs DMG)
+LEAD = 3      # pulse duty 50 %
+CTRE = 1      # pulse duty 12.5 % (doux)
+BASS = 8      # wave basse
+N_KICK, N_SNARE, N_HAT = "kick", "snare", "hat"
+
+# volumes (marge : pas de saturation des 4 canaux a fond simultanement)
+V_LEAD, V_CTRE, V_BASS = 42, 26, 34
+V_KICK, V_SNARE, V_HAT = 34, 28, 18
 
 
-def period(note, octave):
-    """note 0-11 (C..B), octave 1-3."""
-    i = (octave - 1) * 12 + note
-    if 0 <= i < len(PERIODS):
-        return PERIODS[i]
-    return PERIODS[min(i, len(PERIODS) - 1)]
+class Song:
+    def __init__(self, name, npatterns, tempo):
+        self.name = name
+        self.n = npatterns
+        self.tempo = tempo
+        self.rows = [[None] * 4 for _ in range(npatterns * 64)]
 
+    def _set(self, pat, row, ch, sample, period, vol, eff, par):
+        self.rows[pat * 64 + row][ch] = (sample, period, vol, eff, par)
 
-NOTE = {"C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5,
-        "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11}
+    def note(self, pat, row, ch, token, sample, vol):
+        self._set(pat, row, ch, sample, PERIODS[NOTE_IDX[token]], vol, 0, 0)
 
+    def cut(self, pat, row, ch):
+        self._set(pat, row, ch, 0, 0, None, 0x0E, 0x80)
 
-def p(name, octave):
-    return period(NOTE[name], octave)
+    def drum(self, pat, row, kit, vol):
+        self._set(pat, row, 3, KIT[kit], PERIODS[NOTE_IDX["C5"]], vol, 0, 0)
 
+    def loop_to(self, pat, row, target):
+        self._set(pat, row, 0, 0, 0, None, 0x0B, target)
 
-KICK, HAT, SNARE = 16, 22, 24
-LEAD, HARM, BASS = 1, 2, 9
-NOISE_PERIOD = 428
-CUT = (0x0E, 0x80)
-
-
-class Pattern:
-    """64 lignes x 4 canaux ; chaque canal = liste de (row, period, sample, vol)."""
-
-    def __init__(self):
-        self.rows = [[None] * 4 for _ in range(64)]
-
-    def set(self, ch, row, per, smp, vol=None):
-        eff = (0x0C, vol) if vol is not None else (0, 0)
-        self.rows[row][ch] = (per, smp, eff)
-
-    def cut(self, ch, row):
-        self.rows[row][ch] = (0, 0, CUT)
-
-    def bytes(self):
-        out = bytearray()
-        for row in self.rows:
+    def write(self):
+        data = bytearray()
+        data += self.name.ljust(20)[:20].encode()
+        for _ in range(31):
+            data += bytes(22) + struct.pack(">H", 0) + bytes([0, 64]) + struct.pack(">HH", 0, 1)
+        data += bytes([self.n, 127])
+        data += bytes(range(self.n)) + bytes(128 - self.n)
+        data += b"M.K."
+        for i, step in enumerate(self.rows):
             for ch in range(4):
-                cell = row[ch]
-                if cell is None:
-                    out += b"\x00\x00\x00\x00"
-                    continue
-                per, smp, (eff, xy) = cell
-                b0 = (smp & 0xF0) | ((per >> 8) & 0x0F)
-                b1 = per & 0xFF
-                b2 = ((smp & 0x0F) << 4) | eff
-                out += bytes([b0, b1, b2, xy])
-        return bytes(out)
+                s = step[ch] or (0, 0, None, 0, 0)
+                sample, period, vol, eff, par = s
+                if vol is not None and eff == 0:
+                    eff, par = 0x0C, vol
+                if i == 0 and ch == 0:
+                    eff, par = 0x0F, self.tempo
+                data += bytes([
+                    (sample & 0xF0) | ((period >> 8) & 0x0F),
+                    period & 0xFF,
+                    ((sample & 0x0F) << 4) | (eff & 0x0F),
+                    par & 0xFF,
+                ])
+        os.makedirs(OUT, exist_ok=True)
+        with open(f"{OUT}/{self.name}.mod", "wb") as f:
+            f.write(bytes(data))
+        check(self.name, self.n, self.tempo)
 
 
-def write_mod(name, patterns, order, title=None):
-    """patterns : liste de Pattern ; order : liste d'indices de patterns."""
-    assert len(patterns) <= 64 and len(order) <= 128
-    data = bytearray()
-    data += (title or name).ljust(20, "\x00").encode("ascii")
-    for i in range(31):
-        data += b"\x00" * 22                       # nom sample
-        data += struct.pack(">H", 0)               # longueur (mots)
-        data += bytes([0])                          # finetune
-        data += bytes([64])                          # volume
-        data += struct.pack(">H", 0)               # boucle début
-        data += struct.pack(">H", 2)               # longueur boucle
-    data += bytes([len(order)])
-    data += bytes([127])                            # restart
-    data += bytes(order) + b"\x00" * (128 - len(order))
-    data += b"M.K."
-    for i in order:
-        data += patterns[i].bytes()
-    path = os.path.join(OUTDIR, name + ".mod")
-    with open(path, "wb") as f:
-        f.write(data)
-    print(f"{path} : {len(order)} patterns, {len(data)} octets")
+def check(name, npat, tempo):
+    """Controle numerique du .mod genere : header, effets autorises, duree."""
+    with open(f"{OUT}/{name}.mod", "rb") as f:
+        d = f.read()
+    assert d[1080:1084] == b"M.K.", f"{name}: signature M.K. absente"
+    assert d[950] == npat, f"{name}: nombre de patterns incoherent"
+    allowed = {0x00, 0x0B, 0x0C, 0x0E, 0x0F}
+    period_set = set(PERIODS)
+    last_event = -1
+    for i in range(npat * 64):
+        for ch in range(4):
+            b0, b1, b2, b3 = d[1084 + (i * 4 + ch) * 4: 1084 + (i * 4 + ch) * 4 + 4]
+            sample = ((b0 & 0xF0) | (b2 >> 4)) or None
+            period = ((b0 & 0x0F) << 8) | b1
+            eff = b2 & 0x0F
+            assert eff in allowed, f"{name}: effet non supporte 0x{eff:X} ligne {i} canal {ch}"
+            if period:
+                assert period in period_set, f"{name}: periode invalide {period} ligne {i} canal {ch}"
+                last_event = i
+            if sample:
+                last_event = i
+    rows_per_sec = tempo * 4.0 / 60.0
+    loop_rows = npat * 64
+    dur_loop = loop_rows / rows_per_sec
+    dur_play = (last_event + 2) / rows_per_sec
+    print(f"{name}: {npat} patterns, tempo {tempo}, boucle {dur_loop:.1f}s, "
+          f"dernier evenement {dur_play:.1f}s, effets OK")
+    return dur_loop, dur_play
 
 
-# ------------------------------------------------------------------ helpers
-def scale(notes, base, octave, steps):
-    """Étend une gamme en liste de périodes (base=index dans la gamme)."""
-    out = []
-    for s in steps:
-        idx = base + s
-        o = octave + idx // len(notes)
-        out.append(period(notes[idx % len(notes)], o))
-    return out
+def cells(song, pat, ch, seq, sample, vol):
+    """seq : 32 cellules (1 cellule = 2 rangees), '-' = silence."""
+    assert len(seq) == 32, f"{len(seq)} cellules"
+    for i, tok in enumerate(seq):
+        r = i * 2
+        if tok == "-":
+            song.cut(pat, r, ch)
+        else:
+            song.note(pat, r, ch, tok, sample, vol)
+        song.cut(pat, r + 1, ch)
 
 
-def drums(pt, rows, kick_rows, snare_rows, hat_rows):
-    for r in kick_rows:
-        pt.set(3, r, NOISE_PERIOD, KICK, 50)
-        pt.cut(3, r + 2 if r + 2 < 64 else 63)
-    for r in snare_rows:
-        pt.set(3, r, NOISE_PERIOD, SNARE, 44)
-        pt.cut(3, r + 2 if r + 2 < 64 else 63)
-    for r in hat_rows:
-        pt.set(3, r, NOISE_PERIOD, HAT, 30)
-        pt.cut(3, r + 1 if r + 1 < 64 else 63)
+def drums(song, pat, beat):
+    """64 caracteres : K kick, S snare, h hat, . rien."""
+    assert len(beat) <= 64, f"beat trop long : {len(beat)}"
+    beat = beat.ljust(64, ".")
+    for i, t in enumerate(beat):
+        if t == "K":
+            song.drum(pat, i, N_KICK, V_KICK)
+        elif t == "S":
+            song.drum(pat, i, N_SNARE, V_SNARE)
+        elif t == "h":
+            song.drum(pat, i, N_HAT, V_HAT)
 
 
-def bass_line(pt, per_by_beat, vol=48):
-    """per_by_beat : 16 temps, 4 lignes par temps sur 64 lignes."""
-    for i, per in enumerate(per_by_beat):
-        if per:
-            pt.set(2, i * 4, per, BASS, vol)
-            pt.cut(2, i * 4 + 3)
+# ---------------------------------------------------------------- cour ----
+# Quais de l'Erdre au couchant : Do majeur, tempo 125.
+# A (pat 0-3) paisible, B (pat 4-7) determine ; motif burgers en tete de B.
+# Accords : C / G / Am / Em | F / C / Dm / G - C.
+
+def song_cour():
+    s = Song("cour", 8, 125)
+    lead_a = ["C5", "-", "-", "-", "E5", "-", "-", "-", "G5", "-", "-", "-", "E5", "-", "-", "-",
+              "F5", "-", "-", "-", "E5", "-", "-", "-", "D5", "-", "-", "-", "C5", "-", "-", "-"]
+    lead_b = ["C5", "C5", "A4", "-", "B4", "-", "C5", "-", "D5", "-", "-", "-", "E5", "-", "-", "-",
+              "F5", "-", "E5", "-", "D5", "-", "-", "-", "C5", "-", "G4", "-", "C5", "-", "-", "-"]
+    ctre_a = ["E4", "-", "-", "-", "-", "-", "-", "-", "G4", "-", "-", "-", "-", "-", "-", "-",
+              "A4", "-", "-", "-", "-", "-", "-", "-", "G4", "-", "-", "-", "-", "-", "-", "-"]
+    ctre_b = ["E4", "-", "-", "-", "-", "-", "-", "-", "G4", "-", "-", "-", "-", "-", "-", "-",
+              "A4", "-", "-", "-", "G4", "-", "-", "-", "E4", "-", "-", "-", "-", "-", "-", "-"]
+    bass_a = ["C3", "-", "-", "-", "G3", "-", "-", "-", "A3", "-", "-", "-", "E3", "-", "-", "-",
+              "F3", "-", "-", "-", "C3", "-", "-", "-", "D3", "-", "-", "-", "G3", "-", "-", "-"]
+    bass_b = ["C3", "-", "-", "-", "G3", "-", "-", "-", "A3", "-", "-", "-", "E3", "-", "-", "-",
+              "F3", "-", "-", "-", "G3", "-", "-", "-", "C3", "-", "-", "-", "C3", "-", "-", "-"]
+    beat = "h...S...h...S...h...S...h...S...".ljust(64, ".")
+    for p in range(8):
+        a = p < 4
+        cells(s, p, 0, lead_a if a else lead_b, LEAD, V_LEAD)
+        cells(s, p, 1, ctre_a if a else ctre_b, CTRE, V_CTRE)
+        cells(s, p, 2, bass_a if a else bass_b, BASS, V_BASS)
+        drums(s, p, beat)
+    s.loop_to(7, 62, 0)
+    s.write()
 
 
-def lead_notes(pt, notes_):
-    """notes_ : liste (row, period, vol, len_rows)."""
-    for row, per, vol, ln in notes_:
-        pt.set(0, row, per, LEAD, vol)
-        for k in range(1, ln):
-            if row + k < 64:
-                pt.cut(0, row + k)
+# ------------------------------------------------------------- couloir ----
+# Marche du matin : Fa majeur, tempo 140, staccato et bondissant.
+# Accords : F / Bb / C / F. Contre-chant en blanches.
+
+def song_couloir():
+    s = Song("couloir", 9, 140)
+    lead_a = ["F4", "-", "G4", "-", "A4", "-", "-", "-", "C5", "-", "A4", "-", "F4", "-", "-", "-",
+              "G4", "-", "A4", "-", "B4", "-", "-", "-", "A4", "-", "F4", "-", "C4", "-", "-", "-"]
+    lead_b = ["F4", "-", "G4", "-", "A4", "-", "C5", "-", "D5", "-", "C5", "-", "A4", "-", "F4", "-",
+              "G4", "-", "A4", "-", "B4", "-", "D5", "-", "C5", "-", "-", "-", "F5", "-", "-", "-"]
+    ctre_a = ["C4", "-", "-", "-", "-", "-", "-", "-", "F4", "-", "-", "-", "-", "-", "-", "-",
+              "E4", "-", "-", "-", "-", "-", "-", "-", "F4", "-", "-", "-", "-", "-", "-", "-"]
+    ctre_b = ["A4", "-", "-", "-", "-", "-", "-", "-", "F4", "-", "-", "-", "-", "-", "-", "-",
+              "G4", "-", "-", "-", "B4", "-", "-", "-", "A4", "-", "-", "-", "-", "-", "-", "-"]
+    bass_a = ["F3", "-", "F4", "-", "F3", "-", "F4", "-", "A#3", "-", "A#4", "-", "A#3", "-", "A#4", "-",
+             "C3", "-", "C4", "-", "C3", "-", "C4", "-", "F3", "-", "F4", "-", "F3", "-", "F4", "-"]
+    bass_b = ["F3", "-", "F4", "-", "F3", "-", "F4", "-", "A#3", "-", "A#4", "-", "A#3", "-", "A#4", "-",
+              "C3", "-", "C4", "-", "C3", "-", "C4", "-", "F3", "-", "F4", "-", "C3", "-", "C4", "-"]
+    beat_a = "K.h.S.h.K.h.S.h.K.h.S.h.K.h.S.h."
+    beat_b = "K.h.S.hhK.h.S.h.K.h.S.hhK.h.S.h."
+    for p in range(9):
+        b = p >= 4
+        cells(s, p, 0, lead_a if not b else lead_b, LEAD, V_LEAD)
+        cells(s, p, 1, ctre_a if not b else ctre_b, CTRE, V_CTRE)
+        cells(s, p, 2, bass_a if not b else bass_b, BASS, V_BASS)
+        drums(s, p, beat_b if b else beat_a)
+    s.loop_to(8, 62, 0)
+    s.write()
 
 
-def harm_notes(pt, notes_):
-    for row, per, vol, ln in notes_:
-        pt.set(1, row, per, HARM, vol)
-        for k in range(1, ln):
-            if row + k < 64:
-                pt.cut(1, row + k)
+# ------------------------------------------------------------- cantine ----
+# Rue des commerces au crepuscule : La mineur, tempo 150, riff hypnotique.
+# A (0-3) riff, B (4-6) developpement avec motif burgers, C (7-9) crescendo.
+# Accords : Am / G / F / E.
+
+def song_cantine():
+    s = Song("cantine", 10, 150)
+    lead_a = ["A4", "-", "A4", "-", "C5", "-", "A4", "-", "G4", "-", "A4", "-", "E5", "-", "-", "-",
+              "A4", "-", "A4", "-", "C5", "-", "A4", "-", "B4", "-", "G4", "-", "A4", "-", "-", "-"]
+    lead_b = ["A4", "A4", "F4", "-", "G4", "-", "A4", "-", "C5", "-", "-", "-", "E5", "-", "-", "-",
+              "D5", "-", "C5", "-", "B4", "-", "C5", "-", "A4", "-", "-", "-", "-", "-", "-", "-"]
+    lead_c = ["E5", "-", "D5", "-", "C5", "-", "B4", "-", "C5", "-", "D5", "-", "E5", "-", "-", "-",
+              "A4", "A4", "F4", "-", "G4", "-", "A4", "-", "A4", "-", "-", "-", "-", "-", "-", "-"]
+    ctre_a = ["E4", "-", "-", "-", "E4", "-", "-", "-", "C4", "-", "-", "-", "C4", "-", "-", "-",
+              "E4", "-", "-", "-", "E4", "-", "-", "-", "D4", "-", "-", "-", "E4", "-", "-", "-"]
+    ctre_b = ["C4", "-", "-", "-", "C4", "-", "-", "-", "A3", "-", "-", "-", "A3", "-", "-", "-",
+              "G3", "-", "-", "-", "G3", "-", "-", "-", "A3", "-", "-", "-", "E4", "-", "-", "-"]
+    ctre_c = ["F4", "-", "-", "-", "F4", "-", "-", "-", "E4", "-", "-", "-", "E4", "-", "-", "-",
+              "D4", "-", "-", "-", "D4", "-", "-", "-", "E4", "-", "-", "-", "E4", "-", "-", "-"]
+    bass_a = ["A3", "-", "-", "-", "A3", "-", "-", "-", "G3", "-", "-", "-", "G3", "-", "-", "-",
+              "F3", "-", "-", "-", "F3", "-", "-", "-", "E3", "-", "-", "-", "E3", "-", "-", "-"]
+    bass_b = ["A3", "-", "A3", "-", "A3", "-", "A3", "-", "F3", "-", "F3", "-", "F3", "-", "F3", "-",
+              "G3", "-", "G3", "-", "G3", "-", "G3", "-", "E3", "-", "E3", "-", "E3", "-", "E3", "-"]
+    bass_c = ["A3", "-", "A3", "-", "A3", "-", "A3", "-", "G3", "-", "G3", "-", "G3", "-", "G3", "-",
+              "F3", "-", "F3", "-", "E3", "-", "E3", "-", "A3", "-", "A3", "-", "A3", "-", "A3", "-"]
+    beat_a = "K.h.K.h.K.h.K.h.K.h.K.h.K.h.K.h."
+    beat_b = "K.h.K.h.K.h.S.h.K.h.K.h.K.h.S.h."
+    beat_c = "K.h.K.h.K.h.S.hhK.h.K.h.K.h.S.hh"
+    for p in range(10):
+        if p <= 3:
+            lead, ctre, bass, beat = lead_a, ctre_a, bass_a, beat_a
+        elif p <= 6:
+            lead, ctre, bass, beat = lead_b, ctre_b, bass_b, beat_b
+        else:
+            lead, ctre, bass, beat = lead_c, ctre_c, bass_c, beat_c
+        cells(s, p, 0, lead, LEAD, V_LEAD)
+        cells(s, p, 1, ctre, CTRE, V_CTRE)
+        cells(s, p, 2, bass, BASS, V_BASS)
+        drums(s, p, beat)
+    s.loop_to(9, 62, 0)
+    s.write()
 
 
-MAJ = [0, 2, 4, 5, 7, 9, 11]
-MIN = [0, 2, 3, 5, 7, 8, 10]
+# ---------------------------------------------------------------- boss ----
+# Boss : La mineur, tempo 160, riff grave martial, basse pulsee en croches.
+# A (0-3) riff grave, B (4-7) motif burgers grave, C (8-11) heroique aigu.
+# Accords : Am / F / G / E - Am.
 
-# Motif signature « thème des burgers » : E G A B (gamme majeure)
-SIGNATURE = [("E", 5), ("G", 5), ("A", 5), ("B", 5)]
-
-
-def sig_notes(octave=5, vol=44):
-    return [(0, p(n, o), vol, 3) for n, o in SIGNATURE]
-
-
-# ================================================================== COUR
-def gen_cour():
-    pts = []
-    # Pattern A : couplet paisible (do majeur)
-    a = Pattern()
-    drums(a, 64, kick_rows=[0, 32], snare_rows=[], hat_rows=[8, 24, 40, 56])
-    root = p("C", 2)
-    a_pt = p("A", 2)
-    f_pt = p("F", 2)
-    g_pt = p("G", 2)
-    bass_line(a, [root, 0, 0, 0, root, 0, 0, 0,
-                  a_pt, 0, 0, 0, f_pt, 0, 0, 0])
-    lead = [
-        (0, p("C", 5), 44, 4), (4, p("E", 5), 40, 4), (8, p("G", 5), 44, 4),
-        (16, p("E", 5), 40, 6), (24, p("D", 5), 38, 4),
-        (32, p("C", 5), 44, 4), (36, p("E", 5), 40, 4), (40, p("G", 5), 44, 8),
-        (52, p("B", 4), 38, 4), (56, p("D", 5), 40, 8),
-    ]
-    lead_notes(a, lead)
-    harm_notes(a, [(0, p("E", 4), 30, 4), (8, p("G", 4), 30, 4),
-                   (16, p("C", 5), 30, 4), (24, p("A", 4), 30, 4),
-                   (32, p("E", 4), 30, 4), (40, p("G", 4), 30, 4),
-                   (48, p("F", 4), 30, 4), (56, p("G", 4), 30, 4)])
-    # Pattern B : refrain avec signature burgers
-    b = Pattern()
-    drums(b, 64, kick_rows=[0, 16, 32, 48], snare_rows=[24, 56], hat_rows=[8, 40])
-    bass_line(b, [f_pt, 0, f_pt, 0, g_pt, 0, g_pt, 0,
-                  a_pt, 0, a_pt, 0, g_pt, 0, f_pt, 0])
-    lead_notes(b, sig_notes(5, 46) + [
-        (16, p("C", 6), 44, 4), (20, p("B", 5), 40, 4),
-        (24, p("G", 5), 42, 8), (32, p("A", 5), 44, 4), (36, p("B", 5), 42, 4),
-        (40, p("C", 6), 46, 8), (52, p("G", 5), 40, 4), (56, p("E", 5), 42, 8),
-    ])
-    harm_notes(b, [(0, p("C", 5), 32, 4), (8, p("E", 5), 32, 4),
-                   (16, p("F", 5), 32, 4), (24, p("E", 5), 32, 4),
-                   (32, p("A", 4), 32, 4), (40, p("C", 5), 32, 4),
-                   (48, p("F", 5), 32, 4), (56, p("E", 5), 32, 4)])
-    pts.extend([a, a, b, b])
-    write_mod("cour", pts, [0, 1, 2, 3, 0, 1, 2, 3, 2, 3], "cour")
+def song_boss():
+    s = Song("boss", 12, 160)
+    lead_a = ["A3", "-", "A3", "-", "E4", "-", "A3", "-", "G3", "-", "G3", "-", "D4", "-", "G3", "-",
+              "A3", "-", "A3", "-", "E4", "-", "A3", "-", "C4", "-", "B3", "-", "A3", "-", "-", "-"]
+    lead_b = ["A3", "A3", "F3", "-", "G3", "-", "A3", "-", "C4", "-", "B3", "-", "A3", "-", "-", "-",
+              "A3", "A3", "F3", "-", "G3", "-", "A3", "-", "E3", "-", "-", "-", "A3", "-", "-", "-"]
+    lead_c = ["E4", "-", "E4", "-", "C5", "-", "B4", "-", "A4", "-", "-", "-", "G4", "-", "-", "-",
+              "A4", "-", "A4", "-", "E5", "-", "C5", "-", "B4", "-", "-", "-", "A4", "-", "-", "-"]
+    ctre_a = ["E4", "-", "-", "-", "-", "-", "-", "-", "D4", "-", "-", "-", "-", "-", "-", "-",
+              "E4", "-", "-", "-", "-", "-", "-", "-", "C4", "-", "-", "-", "-", "-", "-", "-"]
+    ctre_b = ["C4", "-", "-", "-", "-", "-", "-", "-", "B3", "-", "-", "-", "-", "-", "-", "-",
+              "C4", "-", "-", "-", "-", "-", "-", "-", "A3", "-", "-", "-", "-", "-", "-", "-"]
+    ctre_c = ["C5", "-", "-", "-", "-", "-", "-", "-", "B4", "-", "-", "-", "-", "-", "-", "-",
+              "A4", "-", "-", "-", "-", "-", "-", "-", "E4", "-", "-", "-", "-", "-", "-", "-"]
+    bass_a = ["A3", "-", "A3", "-", "A3", "-", "A3", "-", "G3", "-", "G3", "-", "G3", "-", "G3", "-",
+              "A3", "-", "A3", "-", "A3", "-", "A3", "-", "E3", "-", "E3", "-", "E3", "-", "E3", "-"]
+    bass_b = ["A3", "-", "A3", "-", "A3", "-", "A3", "-", "F3", "-", "F3", "-", "F3", "-", "F3", "-",
+              "G3", "-", "G3", "-", "G3", "-", "G3", "-", "A3", "-", "A3", "-", "A3", "-", "A3", "-"]
+    bass_c = ["A3", "-", "A3", "-", "A3", "-", "A3", "-", "G3", "-", "G3", "-", "G3", "-", "G3", "-",
+              "F3", "-", "F3", "-", "F3", "-", "F3", "-", "E3", "-", "E3", "-", "E3", "-", "E3", "-"]
+    beat = "K.h.K.h.S.h.K.h.K.h.K.h.S.h.K.h."
+    beat_c = "K.h.K.h.S.hhK.h.K.h.K.h.S.hhK.hh"
+    for p in range(12):
+        if p <= 3:
+            lead, ctre, bass, beat = lead_a, ctre_a, bass_a, beat
+        elif p <= 7:
+            lead, ctre, bass, beat = lead_b, ctre_b, bass_b, beat
+        else:
+            lead, ctre, bass, beat = lead_c, ctre_c, bass_c, beat_c
+        cells(s, p, 0, lead, LEAD, V_LEAD)
+        cells(s, p, 1, ctre, CTRE, V_CTRE)
+        cells(s, p, 2, bass, BASS, V_BASS)
+        drums(s, p, beat)
+    s.loop_to(11, 62, 0)
+    s.write()
 
 
-# ================================================================== COULOIR
-def gen_couloir():
-    pts = []
-    # staccato bondissant, sol majeur, 140
-    a = Pattern()
-    drums(a, 64, kick_rows=[0, 12, 32, 44], snare_rows=[16, 48], hat_rows=[4, 20, 36, 52, 60])
-    g2, b2, c3, d3 = p("G", 2), p("B", 2), p("C", 3), p("D", 3)
-    bass_line(a, [g2, 0, g2, 0, b2, 0, b2, 0,
-                  c3, 0, c3, 0, d3, 0, d3, 0], 50)
-    lead = []
-    mel = ["G", "B", "D", "B", "G", "B", "D", "B", "C", "E", "G", "E", "D", "B", "G", "B"]
-    for i, n in enumerate(mel):
-        lead.append((i * 4, p(n, 5), 42, 2))
-    lead_notes(a, lead)
-    harm_notes(a, [(r * 8, p(mel[r * 2], 4), 30, 3) for r in range(8)])
-    # refrain
-    b = Pattern()
-    drums(b, 64, kick_rows=[0, 8, 24, 32, 48, 56], snare_rows=[16, 40], hat_rows=[4, 12, 20, 28, 36, 44, 52, 60])
-    bass_line(b, [g2, g2, 0, g2, c3, c3, 0, c3,
-                  d3, d3, 0, d3, g2, 0, d3, 0], 50)
-    lead_notes(b, sig_notes(5, 44) + [
-        (16, p("D", 5), 42, 2), (20, p("G", 5), 42, 2), (24, p("B", 5), 44, 4),
-        (32, p("A", 5), 42, 2), (36, p("G", 5), 42, 2), (40, p("E", 5), 44, 4),
-        (48, p("D", 5), 42, 2), (52, p("B", 4), 40, 2), (56, p("G", 4), 42, 6),
-    ])
-    harm_notes(b, [(0, p("G", 4), 30, 4), (8, p("B", 4), 30, 4),
-                   (16, p("D", 5), 30, 4), (24, p("G", 4), 30, 4),
-                   (32, p("C", 5), 30, 4), (40, p("E", 5), 30, 4),
-                   (48, p("B", 4), 30, 4), (56, p("D", 5), 30, 4)])
-    pts.extend([a, b])
-    write_mod("couloir", pts, [0, 0, 1, 0, 1, 1, 0, 0, 1, 1], "couloir")
+# ----------------------------------------------------------------- win ----
+# Fanfare : Do majeur, tempo 125, arpeges majeurs montants, ~13 s.
+def song_win():
+    s = Song("win", 2, 125)
+    seq = [("C4", 0), ("E4", 2), ("G4", 4), ("C5", 6),
+           ("F4", 8), ("A4", 10), ("C5", 12), ("F5", 14),
+           ("G4", 16), ("B4", 18), ("D5", 20), ("G5", 22),
+           ("C5", 32), ("E5", 34), ("G5", 36), ("C5", 40)]
+    roots = {"C4": "C3", "F4": "F3", "G4": "G3", "C5": "C3"}
+    for tok, r in seq:
+        p, row = r // 32, r % 32
+        s.note(p, row, 0, tok, LEAD, V_LEAD)
+        s.cut(p, row + 1, 0)
+        if r % 8 == 0:
+            s.note(p, row, 2, roots[tok], BASS, V_BASS)
+            s.cut(p, row + 2, 2)
+            s.note(p, row, 1, tok, CTRE, V_CTRE)
+            s.cut(p, row + 1, 1)
+            s.drum(p, row, N_KICK, V_KICK)
+            s.drum(p, row + 2, N_SNARE, V_SNARE)
+    s.note(0, 24, 2, "C3", BASS, V_BASS)
+    s.note(0, 24, 0, "G4", LEAD, V_LEAD)
+    s.cut(0, 26, 0)
+    s.note(1, 8, 0, "E5", LEAD, V_LEAD)
+    s.cut(1, 10, 0)
+    s.drum(1, 10, N_KICK, V_KICK)
+    for i in range(12, 28, 2):
+        s.drum(1, i, N_HAT, V_HAT)
+    s.drum(1, 28, N_KICK, V_KICK)
+    s.drum(1, 30, N_SNARE, V_SNARE)
+    s.write()
 
 
-# ================================================================== CANTINE
-def gen_cantine():
-    pts = []
-    # la mineur, riff hypnotique, 150
-    a = Pattern()
-    drums(a, 64, kick_rows=[0, 20, 32, 52], snare_rows=[16, 48], hat_rows=[8, 24, 40, 56])
-    a2, e2, f2, g2 = p("A", 2), p("E", 2), p("F", 2), p("G", 2)
-    bass_line(a, [a2, 0, a2, 0, a2, 0, e2, 0,
-                  f2, 0, f2, 0, g2, 0, g2, 0], 52)
-    riff = ["A", "C", "E", "C", "A", "C", "E", "G",
-            "A", "C", "E", "C", "F", "E", "D", "B"]
-    lead = []
-    for i, n in enumerate(riff):
-        lead.append((i * 4, p(n, 5), 44, 3))
-    lead_notes(a, lead)
-    harm_notes(a, [(r * 8, p(riff[r * 2], 4), 28, 3) for r in range(8)])
-    # refrain avec signature
-    b = Pattern()
-    drums(b, 64, kick_rows=[0, 8, 32, 40], snare_rows=[16, 24, 48, 56], hat_rows=[12, 28, 44, 60])
-    bass_line(b, [a2, a2, e2, e2, f2, f2, g2, g2,
-                  a2, a2, e2, e2, f2, g2, a2, a2], 52)
-    lead_notes(b, sig_notes(5, 46) + [
-        (16, p("E", 6), 44, 3), (20, p("D", 6), 42, 3), (24, p("C", 6), 44, 4),
-        (32, p("B", 5), 42, 2), (36, p("C", 6), 42, 2), (40, p("E", 6), 46, 6),
-        (52, p("A", 5), 42, 4), (58, p("B", 5), 40, 4),
-    ])
-    harm_notes(b, [(0, p("E", 4), 30, 4), (8, p("A", 4), 30, 4),
-                   (16, p("C", 5), 30, 4), (24, p("E", 5), 30, 4),
-                   (32, p("F", 4), 30, 4), (40, p("E", 4), 30, 4),
-                   (48, p("D", 4), 30, 4), (56, p("E", 4), 30, 4)])
-    pts.extend([a, b])
-    write_mod("cantine", pts, [0, 0, 1, 1, 0, 0, 1, 1, 0, 1], "cantine")
-
-
-# ================================================================== BOSS
-def gen_boss():
-    pts = []
-    # ré mineur, martial, 160
-    a = Pattern()
-    drums(a, 64, kick_rows=[0, 8, 16, 24, 32, 40, 48, 56], snare_rows=[12, 28, 44, 60], hat_rows=[4, 20, 36, 52])
-    d2, a2, bb2, c3, g2 = p("D", 2), p("A", 2), p("A#", 2), p("C", 3), p("G", 2)
-    bass_line(a, [d2, d2, d2, d2, d2, d2, a2, a2,
-                  bb2, bb2, bb2, bb2, c3, c3, a2, a2], 54)
-    lead = []
-    riffb = ["D", "D", "F", "D", "A#", "A", "F", "D"] * 2
-    for i, n in enumerate(riffb):
-        lead.append((i * 4, p(n, 5), 46, 2))
-    lead_notes(a, lead)
-    harm_notes(a, [(r * 8, p(riffb[r * 2], 4), 32, 2) for r in range(8)])
-    # motif dramatique (signature en mineur)
-    b = Pattern()
-    drums(b, 64, kick_rows=[0, 8, 16, 24, 32, 40, 48, 56], snare_rows=[16, 48], hat_rows=[28, 60])
-    bass_line(b, [d2, d2, a2, a2, bb2, bb2, c3, c3,
-                  d2, d2, a2, a2, g2, g2, a2, a2], 54)
-    lead_notes(b, [
-        (0, p("D", 5), 48, 2), (4, p("F", 5), 46, 2), (8, p("A", 5), 48, 4),
-        (16, p("A#", 5), 46, 2), (20, p("A", 5), 46, 2), (24, p("F", 5), 48, 4),
-        (32, p("E", 5), 46, 2), (36, p("G", 5), 46, 2), (40, p("A", 5), 48, 6),
-        (52, p("D", 5), 46, 4), (58, p("A", 4), 44, 4),
-    ])
-    harm_notes(b, [(0, p("A", 4), 32, 4), (8, p("D", 5), 32, 4),
-                   (16, p("F", 5), 32, 4), (24, p("D", 5), 32, 4),
-                   (32, p("C", 5), 32, 4), (40, p("E", 5), 32, 4),
-                   (48, p("A", 4), 32, 4), (56, p("A", 4), 32, 4)])
-    pts.extend([a, b])
-    write_mod("boss", pts, [0, 0, 1, 1, 0, 0, 1, 1], "boss")
-
-
-# ================================================================== WIN / LOSE
-def gen_win():
-    pts = []
-    a = Pattern()
-    # fanfare : arpèges majeurs montants (do majeur)
-    seq = ["C", "E", "G", "C6"] * 2 + ["F", "A", "C", "F"] + ["G", "B", "D", "G"]
-    lead = []
-    for i, n in enumerate(seq):
-        o = 5 if len(n) < 2 or n[-1].isdigit() is False else 6
-        nm = n[:-1] if n[-1].isdigit() else n
-        lead.append((i * 4, p(nm, o), 48, 3))
-    lead_notes(a, lead[:16])
-    bass_line(a, [p("C", 2), 0, p("C", 2), 0, p("F", 2), 0, p("G", 2), 0,
-                  p("C", 2), 0, p("C", 2), 0, p("G", 2), 0, p("C", 2), 0], 50)
-    drums(a, 64, kick_rows=[0, 16, 32, 48], snare_rows=[24, 56], hat_rows=[8, 40])
-    harm_notes(a, [(0, p("E", 5), 34, 4), (8, p("G", 5), 34, 4),
-                   (16, p("C", 6), 34, 4), (24, p("A", 5), 34, 4),
-                   (32, p("C", 6), 34, 4), (40, p("E", 6), 34, 4),
-                   (48, p("D", 6), 34, 4), (56, p("G", 5), 34, 4)])
-    write_mod("win", [a], [0, 0], "win")
-
-
-def gen_lose():
-    pts = []
-    a = Pattern()
-    # descente sombre résolue (la mineur)
-    lead = [
-        (0, p("A", 4), 44, 6), (8, p("G", 4), 42, 6), (16, p("F", 4), 40, 6),
-        (24, p("E", 4), 40, 8), (36, p("D", 4), 38, 6), (44, p("C", 4), 38, 6),
-        (52, p("A", 3), 40, 12),
-    ]
-    lead_notes(a, lead)
-    harm_notes(a, [(0, p("E", 4), 28, 6), (8, p("E", 4), 28, 6),
-                   (16, p("D", 4), 26, 6), (24, p("C", 4), 26, 8),
-                   (36, p("B", 3), 24, 6), (44, p("C", 4), 24, 6),
-                   (52, p("E", 3), 26, 12)])
-    bass_line(a, [p("A", 2), 0, 0, 0, p("F", 2), 0, 0, 0,
-                  p("E", 2), 0, 0, 0, p("A", 2), 0, 0, 0], 44)
-    drums(a, 64, kick_rows=[0, 32], snare_rows=[], hat_rows=[])
-    write_mod("lose", [a], [0, 0], "lose")
+# ---------------------------------------------------------------- lose ----
+# Defaite : La mineur, tempo 125, descente sombre resolue sur La grave, ~11 s.
+def song_lose():
+    s = Song("lose", 2, 125)
+    lead = [("E4", 0), ("D4", 4), ("C4", 8), ("B3", 12), ("A3", 16),
+            ("G3", 24), ("F3", 28), ("E3", 32), ("A3", 40)]
+    for tok, r in lead:
+        p, row = r // 32, r % 32
+        s.note(p, row, 0, tok, LEAD, V_LEAD)
+        s.cut(p, row + 3, 0)
+        if tok in ("E4", "B3", "G3", "E3"):
+            s.note(p, row, 2, tok, BASS, V_BASS)
+            s.cut(p, row + 3, 2)
+            s.note(p, row, 1, tok, CTRE, V_CTRE)
+            s.cut(p, row + 3, 1)
+        if tok in ("A3", "E4", "G3"):
+            s.drum(p, row, N_SNARE, V_SNARE)
+    s.drum(1, 12, N_KICK, V_KICK)
+    s.write()
 
 
 if __name__ == "__main__":
-    os.makedirs(OUTDIR, exist_ok=True)
-    gen_cour()
-    gen_couloir()
-    gen_cantine()
-    gen_boss()
-    gen_win()
-    gen_lose()
-    print("musique OK")
+    song_cour()
+    song_couloir()
+    song_cantine()
+    song_boss()
+    song_win()
+    song_lose()
+    print("music OK")
