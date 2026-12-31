@@ -264,6 +264,7 @@ void hurt_player(world& w, int dmg, int dir, bool knockdown)
     w.perfect = false;
     w.shake = bn::max(w.shake, 6);
     bn::sound_items::sfx_hurt.play();
+    bn::sound_items::sfx_voice_hurt.play();
     spawn_fx(w, w.px, w.py - 20);
     w.px -= dir * 14;
     if(w.php <= 0)
@@ -586,6 +587,14 @@ void player_update(world& w)
         {
             w.freeze = both ? 6 : 3;
             player_resolve_hit(w, range, hero_dmg(w, dmg), knockdown, both);
+            if(s == pstate::KICK)
+            {
+                bn::sound_items::sfx_voice_kick.play();
+            }
+            else if(s != pstate::SPECIAL)
+            {
+                bn::sound_items::sfx_voice_punch.play();
+            }
         }
         --w.ptimer;
         if(w.ptimer <= 0)
@@ -886,6 +895,10 @@ void enemies_update(world& w)
         {
             e.state = estate::WINDUP;
             e.timer = d.armor ? 34 : 26;  // le costaud télégraphie plus longtemps
+            if(w.rng.get_int(2) == 0)
+            {
+                bn::sound_items::sfx_voice_windup.play();
+            }
             ++attackers;
             continue;
         }
@@ -1138,6 +1151,7 @@ void boss_intro(world& w)
     w.boss.x = w.cam_x + 250;
     w.boss.y = floor_top + 30;
     w.boss.facing = -1;
+    bn::sound_items::sfx_voice_boss.play();
     w.boss.state = estate::ORBIT;
     w.boss.sprite = d.item->create_sprite(0, 0, 0);
     w.boss_active = true;
