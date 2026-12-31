@@ -78,14 +78,14 @@ def drums(song, pat, beat):
     assert len(beat) == 64
     for i, t in enumerate(beat):
         if t == "K":
-            song.drum(pat, i, "kick", 55)
+            song.drum(pat, i, "kick", 38)
         elif t == "S":
-            song.drum(pat, i, "snare", 48)
+            song.drum(pat, i, "snare", 32)
         elif t == "h":
-            song.drum(pat, i, "hat", 32)
+            song.drum(pat, i, "hat", 18)
 
 STD = "K.h.S.h." * 8
-DRIVE = "KhKhS.h." * 8
+DRIVE = STD
 
 def song_cour():
     """Quais de l'Erdre au couchant : hirajoshi sur La (La Do Ré Mi Fa), mélodie espacée."""
@@ -99,9 +99,9 @@ def song_cour():
     bass = ["A3","-","-","-","A3","-","-","-","D3","-","-","-","D3","-","-","-",
             "E3","-","-","-","E3","-","-","-","A3","-","-","-","A3","-","-","-"]
     for p in range(4):
-        cells(s, p, 0, lead if p in (0, 2) else lead2, 2, 50)
-        cells(s, p, 1, bass, 1, 52)
-        cells(s, p, 2, arp, 9, 26)
+        cells(s, p, 0, lead if p in (0, 2) else lead2, 2, 36)
+        cells(s, p, 1, bass, 1, 40)
+        cells(s, p, 2, arp, 9, 16)
         drums(s, p, STD)
     s.loop_to(3, 63, 0)
     s.write()
@@ -118,9 +118,9 @@ def song_couloir():
     bass = ["E3","-","-","-","E3","-","-","-","F3","-","-","-","F3","-","-","-",
             "A3","-","-","-","A3","-","-","-","E3","-","-","-","E3","-","-","-"]
     for p in range(4):
-        cells(s, p, 0, lead if p % 2 == 0 else lead2, 2, 50)
-        cells(s, p, 1, bass, 1, 52)
-        cells(s, p, 2, arp, 8, 26)
+        cells(s, p, 0, lead if p % 2 == 0 else lead2, 2, 36)
+        cells(s, p, 1, bass, 1, 40)
+        cells(s, p, 2, arp, 8, 16)
         drums(s, p, DRIVE if p % 2 else STD)
     s.loop_to(3, 63, 0)
     s.write()
@@ -137,9 +137,9 @@ def song_cantine():
     bass = ["D3","-","-","-","D3","-","-","-","A3","-","-","-","A3","-","-","-",
             "B3","-","-","-","B3","-","-","-","D3","-","-","-","D3","-","-","-"]
     for p in range(4):
-        cells(s, p, 0, lead if p in (0, 2) else lead2, 3, 50)
-        cells(s, p, 1, bass, 1, 52)
-        cells(s, p, 2, arp, 10, 26)
+        cells(s, p, 0, lead if p in (0, 2) else lead2, 3, 36)
+        cells(s, p, 1, bass, 1, 40)
+        cells(s, p, 2, arp, 10, 16)
         drums(s, p, DRIVE)
     s.loop_to(3, 63, 0)
     s.write()
@@ -154,12 +154,12 @@ def song_boss():
     bass = (["C3"] * 8 + ["G#3"] * 8 +
             ["C3"] * 8 + ["G3"] * 8)
     for p in range(2):
-        cells(s, p, 0, lead, 3, 52)
+        cells(s, p, 0, lead, 3, 38)
         for i, tok in enumerate(bass):
             r = i * 2
-            s.note(p, r, 1, tok, 1, 50)
-            s.note(p, r + 1, 1, tok, 1, 50)
-        cells(s, p, 2, arp, 9, 26)
+            s.note(p, r, 1, tok, 1, 36)
+            s.note(p, r + 1, 1, tok, 1, 36)
+        cells(s, p, 2, arp, 9, 16)
         drums(s, p, DRIVE)
     s.loop_to(1, 63, 0)
     s.write()
