@@ -255,7 +255,8 @@ int scaled_dmg(const world& w, int dmg)
 
 void hurt_player(world& w, int dmg, int dir, bool knockdown)
 {
-    if(w.piframe > 0 || w.pstate_ == pstate::DOWN || w.player_dead)
+    if(w.piframe > 0 || w.pstate_ == pstate::DOWN || w.player_dead ||
+       w.pz > 14)   // invulnérable en plein saut
     {
         return;
     }
@@ -421,9 +422,9 @@ void player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
     {
         ++w.combo_hits;
         w.combo_timer = 90;
-        if(knockdown && w.freeze < 2)
+        if(knockdown && w.freeze < 4)
         {
-            w.freeze = 2;   // hit-pause arcade
+            w.freeze = 4;   // hit-pause arcade
         }
     }
 
@@ -450,6 +451,21 @@ void player_update(world& w)
     {
         bn::fixed sp = hero_speed(w);
         bool moving = false;
+        // course : double-tap gauche/droite
+        if(bn::keypad::left_pressed() || bn::keypad::right_pressed())
+        {
+            int dir = bn::keypad::left_pressed() ? -1 : 1;
+            if(w.last_dir == dir && w.last_dir_tap > 0)
+            {
+                w.running = true;
+            }
+            w.last_dir = dir;
+            w.last_dir_tap = 16;
+        }
+        if(w.last_dir_tap > 0)
+        {
+            --w.last_dir_tap;
+        }
         if(bn::keypad::left_held())
         {
             w.px -= sp; w.pfacing = -1; moving = true;
@@ -457,6 +473,14 @@ void player_update(world& w)
         else if(bn::keypad::right_held())
         {
             w.px += sp; w.pfacing = 1; moving = true;
+        }
+        if(! moving)
+        {
+            w.running = false;
+        }
+        if(w.running)
+        {
+            sp *= 1.7;
         }
         if(bn::keypad::up_held())
         {
@@ -469,6 +493,25 @@ void player_update(world& w)
         w.py = bn::clamp(w.py, floor_top, floor_bottom);
         w.pstate_ = moving ? pstate::WALK : pstate::IDLE;
 
+        if(bn::keypad::l_pressed())     // saut
+        {
+            w.pstate_ = pstate::JUMP;
+            w.pvy = bn::fixed(4.8);
+            w.pz = bn::fixed(0.1);
+            w.air_hit_done = 0;
+            w.running = false;
+            bn::sound_items::sfx_whistle.play();
+            return;
+        }
+        if(w.running && bn::keypad::a_pressed())   // attaque épaule en course
+        {
+            w.running = false;
+            w.pstate_ = pstate::RUNATK;
+            w.ptimer = 16;
+            bn::sound_items::sfx_punch.play();
+            return;
+        }
+
         bool a_and_b = (bn::keypad::a_pressed() && bn::keypad::b_held()) ||
                        (bn::keypad::b_pressed() && bn::keypad::a_held()) ||
                        (bn::keypad::a_pressed() && bn::keypad::b_pressed());
@@ -479,7 +522,7 @@ void player_update(world& w)
                 w.php -= 10;
                 w.pstate_ = pstate::SPECIAL;
                 w.ptimer = atk_duration(w, pstate::SPECIAL);
-                w.shake = 10;
+                w.shake = 12;
                 bn::sound_items::sfx_special.play();
             }
         }
@@ -541,7 +584,7 @@ void player_update(world& w)
 
         if(w.ptimer == hit_at)
         {
-            w.freeze = both ? 4 : 2;
+            w.freeze = both ? 6 : 3;
             player_resolve_hit(w, range, hero_dmg(w, dmg), knockdown, both);
         }
         --w.ptimer;
@@ -574,6 +617,59 @@ void player_update(world& w)
     else if(w.pstate_ == pstate::THROW)
     {
         --w.ptimer;
+        if(w.ptimer <= 0)
+        {
+            w.pstate_ = pstate::IDLE;
+        }
+    }
+    else if(w.pstate_ == pstate::JUMP || w.pstate_ == pstate::AIRKICK)
+    {
+        // physique de saut + contrôle aérien
+        bn::fixed sp = hero_speed(w) * 0.75;
+        if(bn::keypad::left_held())
+        {
+            w.px -= sp; w.pfacing = -1;
+        }
+        else if(bn::keypad::right_held())
+        {
+            w.px += sp; w.pfacing = 1;
+        }
+        if(w.pstate_ == pstate::JUMP && bn::keypad::b_pressed())
+        {
+            w.pstate_ = pstate::AIRKICK;
+            w.ptimer = 20;
+            w.air_hit_done = 0;
+            bn::sound_items::sfx_punch.play();
+        }
+        if(w.pstate_ == pstate::AIRKICK)
+        {
+            --w.ptimer;
+            if(w.ptimer == 10 && ! w.air_hit_done)
+            {
+                w.air_hit_done = 1;
+                w.freeze = 3;
+                player_resolve_hit(w, 30, hero_dmg(w, 2), true, false);
+            }
+        }
+        w.pz += w.pvy;
+        w.pvy -= bn::fixed(0.3);
+        if(w.pz <= 0)
+        {
+            w.pz = 0;
+            w.pvy = 0;
+            w.pstate_ = pstate::IDLE;
+        }
+    }
+    else if(w.pstate_ == pstate::RUNATK)
+    {
+        // charge épaule : avance en frappant
+        w.px += w.pfacing * 2.2;
+        --w.ptimer;
+        if(w.ptimer == 10)
+        {
+            w.freeze = 3;
+            player_resolve_hit(w, 30, hero_dmg(w, 2), true, false);
+        }
         if(w.ptimer <= 0)
         {
             w.pstate_ = pstate::IDLE;
@@ -1059,6 +1155,24 @@ void boss_intro(world& w)
 namespace game
 {
 
+// teinte d'ambiance par niveau : Erdre au couchant, marché au matin,
+// rue des commerces crépusculaire
+void apply_level_tint(const world& w)
+{
+    switch(w.level)
+    {
+    case 0:
+        bn::bg_palettes::set_fade(bn::color(24, 12, 4), bn::fixed(0.12));
+        break;
+    case 1:
+        bn::bg_palettes::set_fade(bn::color(8, 12, 24), bn::fixed(0.10));
+        break;
+    default:
+        bn::bg_palettes::set_fade(bn::color(16, 4, 20), bn::fixed(0.15));
+        break;
+    }
+}
+
 void world_start(world& w)
 {
     const level_def& lv = level_def_of(w.level);
@@ -1067,8 +1181,16 @@ void world_start(world& w)
     bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
     w.far_bg = lv.far_bg->create_bg(8, -16);
     w.near_bg = lv.near_bg->create_bg(8, -48);
+    apply_level_tint(w);
     w.px = 120;
     w.py = 128;
+    w.pz = 0;
+    w.pvy = 0;
+    w.running = false;
+    w.last_dir_tap = 0;
+    w.last_dir = 0;
+    w.air_hit_done = 0;
+    w.boss_ko_timer = 0;
     w.pfacing = 1;
     w.php = hero_max_hp(w);
     w.pstate_ = pstate::IDLE;
@@ -1190,6 +1312,10 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
     {
         --w.shake;
     }
+    if(w.boss_ko_timer > 0)
+    {
+        --w.boss_ko_timer;
+    }
 
     // phases
     switch(w.phase_)
@@ -1238,6 +1364,7 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         if(w.boss.state == estate::DEAD && w.boss.timer <= 0)
         {
             w.phase_ = wphase::CLEAR;
+            w.boss_ko_timer = 90;
             bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
             w.bonus_pool = (w.time_left / 60) * 10;
             w.phase_timer = 130 + (w.bonus_pool / 10) * 3;
@@ -1388,7 +1515,7 @@ void world_draw(world& w)
     switch(w.pstate_)
     {
     case pstate::IDLE: pframe = (w.frames / 20) % 4; break;
-    case pstate::WALK: pframe = 4 + ((w.frames / 5) % 6); break;
+    case pstate::WALK: pframe = 4 + ((w.frames / (w.running ? 3 : 5)) % 6); break;
     case pstate::ATK1:
     case pstate::ATK2:
     case pstate::ATK3:
@@ -1407,11 +1534,14 @@ void world_draw(world& w)
     case pstate::DOWN: pframe = 24; break;
     case pstate::GRAB: pframe = 13; break;
     case pstate::THROW: pframe = 17; break;
+    case pstate::JUMP: pframe = 19; break;
+    case pstate::AIRKICK: pframe = 20; break;
+    case pstate::RUNATK: pframe = w.ptimer > 10 ? 13 : 14; break;
     default: pframe = 0; break;
     }
     set_frame(w.psprite, hi, pframe);
     w.psprite->set_x(w.px - w.cam_x - 120 + sx);
-    w.psprite->set_y(w.py - 16 - 80 + sy);
+    w.psprite->set_y(w.py - 16 - 80 + sy - w.pz);
     w.psprite->set_horizontal_flip(w.pfacing < 0);
     bool blink = (w.piframe > 0) && ((w.frames / 4) % 2 == 0);
     w.psprite->set_visible(! blink);
@@ -1656,18 +1786,31 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
         tg.set_left_alignment();
     }
 
-    // barre du boss
-    if(w.phase_ == wphase::BOSS && w.boss.state != estate::DEAD)
+    // barre du boss (se remplit pendant l'intro)
+    if((w.phase_ == wphase::BOSS_INTRO || w.phase_ == wphase::BOSS) &&
+       w.boss.state != estate::DEAD)
     {
-        const enemy_def& d = enemy_def_of(w.boss.kind);
+        const enemy_def& d = enemy_def_of(level_def_of(w.level).boss);
         int bmax = d.hp;
         int bseg = (w.boss.hp * 16 + bmax - 1) / bmax;
+        if(w.phase_ == wphase::BOSS_INTRO)
+        {
+            bseg = bn::min(16, (140 - w.phase_timer) / 5);
+        }
         for(int i = 0; i < 16; ++i)
         {
             bn::sprite_ptr s = bn::sprite_items::hpbar_gold.create_sprite(-64 + i * 8, 68);
             s.set_visible(i < bseg);
             out.push_back(bn::move(s));
         }
+    }
+
+    // KO ! a la mort du boss
+    if(w.boss_ko_timer > 0)
+    {
+        tg.set_center_alignment();
+        tg.generate(0, -44, "KO !", out);
+        tg.set_left_alignment();
     }
 }
 
