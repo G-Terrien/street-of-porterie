@@ -15,6 +15,7 @@ import base64
 import io
 import json
 import os
+from collections import Counter
 from PIL import Image, ImageDraw
 
 OUTDIR = os.environ.get("PORTERIE_GRAPHICS", "/workspace/porterie/graphics")
@@ -4791,25 +4792,110 @@ AI_FRAMES = {
 }
 
 
-def sheet_ai_boss(name, path, frame_h=64):
-    """Feuille verticale d'un boss IA : frames 64x64, pas de marge (8,8)."""
+AI_NORMALISE = {
+    "enemy_costaud": {2},   # walk2 : fond opaque + silhouette ~35% trop petite
+    "boss_delegue": {1},     # walk1 : ~24% trop grand par rapport au set
+}
+
+
+def _bbox(im):
+    px = im.load()
+    w, h = im.size
+    rows = [y for y in range(h) if any(px[x, y][3] > 0 for x in range(w))]
+    cols = [x for x in range(w) if any(px[x, y][3] > 0 for y in range(h))]
+    if not rows:
+        return None
+    return (cols[0], rows[0], cols[-1], rows[-1])
+
+
+def _ai_clean(im):
+    """Efface un fond opaque parasite (flood-fill depuis les bords de l'art).
+
+    Certains lots IA encadrent le personnage d'un aplat de couleur : cette
+    couleur domine, touche les bords de la zone d'art et masque la
+    transparence. On la retire uniquement dans la région connectée aux bords.
+    """
+    px = im.load()
+    w, h = im.size
+    border = [(x, 0) for x in range(w)] + [(x, h - 1) for x in range(w)] + \
+             [(0, y) for y in range(h)] + [(w - 1, y) for y in range(h)]
+    opaque = [px[x, y][:3] for x, y in border if px[x, y][3] > 0]
+    if not opaque:
+        return im
+    bg = Counter(opaque).most_common(1)[0][0]
+    total = sum(1 for y in range(h) for x in range(w)
+                if px[x, y][3] > 0 and px[x, y][:3] == bg)
+    if total < 0.25 * w * h:
+        return im
+    seen = set((x, y) for x, y in border if px[x, y][3] > 0 and px[x, y][:3] == bg)
+    stack = list(seen)
+    while stack:
+        x, y = stack.pop()
+        px[x, y] = (0, 0, 0, 0)
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen:
+                if px[nx, ny][3] > 0 and px[nx, ny][:3] == bg:
+                    seen.add((nx, ny))
+                    stack.append((nx, ny))
+    return im
+
+
+def _ai_rescale(im, ref_h, base_bottom):
+    """Remet une frame à l'échelle du set, pieds ancrés sur la ligne médiane."""
+    bb = _bbox(im)
+    if bb is None:
+        return im
+    bh = bb[3] - bb[1] + 1
+    if abs(bh - ref_h) <= max(2, ref_h * 0.06):
+        return im
+    f = ref_h / bh
+    crop = im.crop((bb[0], bb[1], bb[2] + 1, bb[3] + 1))
+    scaled = crop.resize((max(1, round(crop.width * f)), ref_h), Image.NEAREST)
+    out = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    cx = (bb[0] + bb[2]) // 2
+    out.paste(scaled, (cx - scaled.width // 2, base_bottom + 1 - scaled.height))
+    return out
+
+
+def _ai_load(name, size):
+    """Décode les frames IA, nettoie les fonds, rééchelonne les frames listées."""
     frames = []
     for b in AI_FRAMES[name]:
         im = Image.open(io.BytesIO(base64.b64decode(b))).convert("RGBA")
-        assert im.size == (64, 64), f"{name}: frame {im.size} != 64x64"
-        frames.append(im)
+        assert im.size == (size, size), f"{name}: frame {im.size} != {size}x{size}"
+        frames.append(_ai_clean(im))
+    targets = AI_NORMALISE.get(name, set())
+    if targets:
+        refs = []
+        for i, fr in enumerate(frames):
+            if i in targets:
+                continue
+            bb = _bbox(fr)
+            if bb and bb[3] - bb[1] + 1 >= 30:
+                refs.append(bb)
+        if refs:
+            refs.sort(key=lambda b: b[3] - b[1] + 1)
+            ref_h = refs[len(refs) // 2][3] - refs[len(refs) // 2][1] + 1
+            bottoms = sorted(b[3] for b in refs)
+            base_bottom = bottoms[len(bottoms) // 2]
+            for i in sorted(t for t in targets if t < len(frames)):
+                frames[i] = _ai_rescale(frames[i], ref_h, base_bottom)
+    return frames
+
+
+def sheet_ai_boss(name, path, frame_h=64):
+    """Feuille verticale d'un boss IA : frames 64x64, pas de marge (8,8)."""
+    frames = _ai_load(name, 64)
     sheet(frames, path, frame_h)
 
 
 def sheet_ai_mixed(name, proc_frames, path, frame_h=64):
     """Feuille mixte : frames IA disponibles, repli procédural pour les autres."""
-    ai = AI_FRAMES.get(name, [])
+    ai = _ai_load(name, 48) if name in AI_FRAMES else []
     frames = []
     for i, f in enumerate(proc_frames):
         if i < len(ai):
-            im = Image.open(io.BytesIO(base64.b64decode(ai[i]))).convert("RGBA")
-            assert im.size == (48, 48), f"{name}: frame {im.size} != 48x48"
-            frames.append(im)
+            frames.append(ai[i])
         else:
             frames.append(f)
     sheet(pad64(frames), path, frame_h)
@@ -4817,12 +4903,7 @@ def sheet_ai_mixed(name, proc_frames, path, frame_h=64):
 
 def sheet_ai(name, path, frame_h=64):
     """Feuille verticale construite depuis les frames IA embarquées."""
-    frames = []
-    for b in AI_FRAMES[name]:
-        im = Image.open(io.BytesIO(base64.b64decode(b))).convert("RGBA")
-        assert im.size == (48, 48), f"{name}: frame {im.size} != 48x48"
-        frames.append(im)
-    sheet(pad64(frames), path, frame_h)
+    sheet(pad64(_ai_load(name, 48)), path, frame_h)
 
 
 # ============================================================ looks
