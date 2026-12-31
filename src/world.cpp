@@ -116,7 +116,7 @@ void kill_entity(world& w, entity& e, const enemy_def& d)
     w.score += d.score;
     bn::sound_items::sfx_ko.play();
     spawn_fx(w, e.x, e.y - 16);
-    if(! w.pickups.full() && w.rng.get_int(100) < 22)
+    if(! w.pickups.full() && w.rng.get_int(100) < 22 + w.level * 8)
     {
         pickup pk;
         pk.x = e.x;
@@ -267,7 +267,7 @@ void projectiles_update(world& w)
         }
         if(bn::abs(p.x - w.px) < 12 && bn::abs(p.y - (w.py - 18)) < 16)
         {
-            hurt_player(w, 3 + w.level, p.vx < 0 ? 1 : -1, false);
+            hurt_player(w, 2 + w.level, p.vx < 0 ? 1 : -1, false);
             p.sprite.reset();
         }
     }
@@ -754,7 +754,7 @@ void boss_update(world& w)
             if(--w.boss_ptimer <= 0 || bn::abs(target - b.x) < 8)
             {
                 w.boss_pattern = 1;
-                w.boss_ptimer = 30;
+                w.boss_ptimer = 36;
             }
             break;
         }
@@ -769,7 +769,7 @@ void boss_update(world& w)
             }
             break;
         case 2:  // onde sonique autour d'elle
-            if(bn::abs(w.px - b.x) < 62 && bn::abs(w.py - b.y) < 26)
+            if(bn::abs(w.px - b.x) < 52 && bn::abs(w.py - b.y) < 22)
             {
                 hurt_player(w, d.damage, b.facing, true);
             }

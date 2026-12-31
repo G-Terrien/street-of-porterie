@@ -70,9 +70,9 @@ inline const enemy_def& enemy_def_of(ekind k)
         // BOSS DELEGUE
         { 40, 1.3, 8,  1000, &sp::boss_delegue,   4, 34, 0, true,  false, true  },
         // BOSS CPE
-        { 55, 1.5, 8,  1500, &sp::boss_cpe,       4, 34, 0, true,  false, true  },
+        { 50, 1.4, 7,  1500, &sp::boss_cpe,       4, 34, 0, true,  false, true  },
         // BOSS CHEF
-        { 70, 0.9, 8,  2000, &sp::boss_chef,      4, 34, 0, true,  false, true  },
+        { 60, 0.9, 8,  2000, &sp::boss_chef,      4, 34, 0, true,  false, true  },
     };
     return defs[int(k)];
 }
@@ -113,20 +113,20 @@ inline const level_def& level_def_of(int level_index)
               { 1, 2, 2, -1, -1, -1, -1 },
               { 0, 0, 3, 2, -1, -1, -1 },
               { 1, 3, 2, -1, -1, -1, -1 },
-              { 0, 3, 3, 2, -1, -1, -1 },
-              { 1, 3, 2, 2, -1, -1, -1 } },
+              { 0, 3, 2, -1, -1, -1, -1 },
+              { 1, 3, 2, -1, -1, -1, -1 } },
             ekind::BOSS_CPE,
             "LA MARCHANDE", "PERSONNE PASSE SANS PAYER !" 
         },
         { // Niveau 3 : la cantine
             &bn::regular_bg_items::cantine_far, &bn::regular_bg_items::cantine_near,
             &bn::dmg_music_items::cantine, "NIVEAU 3", "LA RUE DES COMMERCES",
-            { { 2, 2, 3, -1, -1, -1, -1 },
-              { 0, 3, 3, 2, -1, -1, -1 },
-              { 1, 2, 3, 0, 0, -1, -1 },
-              { 3, 3, 2, 2, -1, -1, -1 },
-              { 0, 3, 2, 1, -1, -1, -1 },
-              { 3, 3, 3, 2, 1, -1, -1 } },
+            { { 2, 2, -1, -1, -1, -1, -1 },
+              { 0, 3, -1, -1, -1, -1, -1 },
+              { 1, 2, 0, -1, -1, -1, -1 },
+              { 3, 2, -1, -1, -1, -1, -1 },
+              { 0, 3, 2, -1, -1, -1, -1 },
+              { 3, 1, 2, -1, -1, -1, -1 } },
             ekind::BOSS_CHEF,
             "LE KEBABIER", "PAS DE BURGER POUR TOI !" 
         }
