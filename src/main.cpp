@@ -43,6 +43,28 @@ void write_hiscore(int score)
 
 enum class scene : unsigned char { TITLE, STORY, SELECT, OPTIONS, PLAY, GAMEOVER, WIN };
 
+void fade_out()
+{
+    for(int i = 1; i <= 8; ++i)
+    {
+        bn::bg_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+        bn::sprite_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+        bn::core::update();
+    }
+}
+
+void fade_in()
+{
+    for(int i = 7; i >= 0; --i)
+    {
+        bn::bg_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+        bn::sprite_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+        bn::core::update();
+    }
+    bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
+    bn::sprite_palettes::set_fade(bn::color(0, 0, 0), 0);
+}
+
 void gen_centered(bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>& out,
                   bn::fixed y, const bn::string_view& text)
 {
@@ -75,7 +97,7 @@ int main()
         gen_centered(text_generator, ui_sprites, 0, "START : JOUER");
         gen_centered(text_generator, ui_sprites, 70, "SELECT : OPTIONS");
         gen_centered(text_generator, ui_sprites, 14, "A POING  B PIED");
-        gen_centered(text_generator, ui_sprites, 26, "A+B SPECIAL");
+        gen_centered(text_generator, ui_sprites, 26, "L SAUT  A+B SPECIAL");
         bn::string<24> hi_txt = "RECORD ";
         hi_txt += bn::to_string<10>(hiscore);
         gen_centered(text_generator, ui_sprites, 48, hi_txt);
@@ -148,10 +170,12 @@ int main()
             }
             if(bn::keypad::start_pressed())
             {
+                fade_out();
                 ui_sprites.clear();
                 sc = scene::STORY;
                 story_page = 0;
                 build_story(story_page);
+                fade_in();
             }
             if(bn::keypad::select_pressed())
             {
@@ -232,6 +256,7 @@ int main()
             }
             if(bn::keypad::a_pressed())
             {
+                fade_out();
                 sel_h1.reset();
                 sel_h2.reset();
                 ui_sprites.clear();
@@ -242,6 +267,7 @@ int main()
                 bn::bg_palettes::set_transparent_color(bn::color(0, 0, 0));
                 game::world_start(w);
                 sc = scene::PLAY;
+                fade_in();
             }
         }
         else if(sc == scene::PLAY)
@@ -277,12 +303,14 @@ int main()
                         game::world_clear(w);
                         if(w.continues > 0)
                         {
+                            fade_out();
                             sc = scene::GAMEOVER;
                             bn::bg_palettes::set_transparent_color(bn::color(8, 2, 2));
                             continue_timer = 9 * 60;
                             ui_sprites.clear();
                             gen_centered(text_generator, ui_sprites, -60, "GAME OVER");
                             gen_centered(text_generator, ui_sprites, -30, "CONTINUE ?");
+                            fade_in();
                         }
                         else
                         {
@@ -345,12 +373,14 @@ int main()
             gen_centered(text_generator, ui_sprites, 42, bn::to_string<4>(w.continues).c_str());
             if(bn::keypad::start_pressed())
             {
+                fade_out();
                 --w.continues;
                 w.lives = 3;
                 ui_sprites.clear();
                 bn::bg_palettes::set_transparent_color(bn::color(0, 0, 0));
                 game::world_start(w);
                 sc = scene::PLAY;
+                fade_in();
             }
             else if(continue_timer <= 0)
             {

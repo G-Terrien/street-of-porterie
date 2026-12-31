@@ -26,7 +26,8 @@ enum class estate : unsigned char
 
 enum class pstate : unsigned char
 {
-    IDLE, WALK, ATK1, ATK2, ATK3, KICK, GRAB, THROW, HURT, DOWN, SPECIAL
+    IDLE, WALK, ATK1, ATK2, ATK3, KICK, GRAB, THROW, HURT, DOWN, SPECIAL,
+    JUMP, AIRKICK, RUNATK
 };
 
 enum class fxkind : unsigned char { SPARK, BLOCKED };
@@ -91,6 +92,13 @@ struct world
 
     pstate pstate_ = pstate::IDLE;
     bn::fixed px = 120, py = 128;
+    bn::fixed pz = 0;         // hauteur de saut (pixels)
+    bn::fixed pvy = 0;        // vitesse verticale de saut
+    bool running = false;     // course (double-tap)
+    int last_dir_tap = 0;     // fenêtre double-tap
+    int last_dir = 0;
+    int air_hit_done = 0;
+    int boss_ko_timer = 0;
     int pfacing = 1;
     int php = 90;
     int ptimer = 0;
