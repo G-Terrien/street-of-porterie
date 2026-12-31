@@ -49,6 +49,33 @@ const bn::sprite_item& hero_item(const world& w)
     return w.hero_id ? bn::sprite_items::hero2 : bn::sprite_items::hero1;
 }
 
+// timings d'attaque par héros : Newa rapide, Oize lourd
+int atk_duration(const world& w, pstate s)
+{
+    bool heavy = w.hero_id != 0;
+    switch(s)
+    {
+    case pstate::ATK1:
+    case pstate::ATK2: return heavy ? 18 : 12;
+    case pstate::ATK3: return heavy ? 24 : 16;
+    case pstate::KICK: return heavy ? 24 : 18;
+    default: return heavy ? 30 : 24;   // SPECIAL
+    }
+}
+
+int atk_hit_at(const world& w, pstate s)
+{
+    bool heavy = w.hero_id != 0;
+    switch(s)
+    {
+    case pstate::ATK1:
+    case pstate::ATK2: return heavy ? 12 : 8;
+    case pstate::ATK3: return heavy ? 16 : 11;
+    case pstate::KICK: return heavy ? 16 : 11;
+    default: return heavy ? 20 : 16;   // SPECIAL
+    }
+}
+
 void set_frame(bn::optional<bn::sprite_ptr>& spr, const bn::sprite_item& item, int frame)
 {
     if(spr)
@@ -451,7 +478,7 @@ void player_update(world& w)
             {
                 w.php -= 10;
                 w.pstate_ = pstate::SPECIAL;
-                w.ptimer = 24;
+                w.ptimer = atk_duration(w, pstate::SPECIAL);
                 w.shake = 10;
                 bn::sound_items::sfx_special.play();
             }
@@ -470,14 +497,14 @@ void player_update(world& w)
                 w.combo_window = 0;
             }
             w.pstate_ = pstate::KICK;
-            w.ptimer = 20;
+            w.ptimer = atk_duration(w, pstate::KICK);
             bn::sound_items::sfx_punch.play();
         }
         else if(bn::keypad::a_pressed())
         {
             int step = (w.combo_window > 0) ? bn::min(w.combo_step + 1, 3) : 1;
             w.pstate_ = pstate(int(pstate::ATK1) + step - 1);
-            w.ptimer = (step == 3) ? 18 : 14;
+            w.ptimer = atk_duration(w, w.pstate_);
             w.combo_step = step;
             w.combo_window = 26;
         }
@@ -490,15 +517,15 @@ void player_update(world& w)
         bool knockdown = false, both = false;
         if(s == pstate::ATK1 || s == pstate::ATK2)
         {
-            hit_at = 10; range = 26; dmg = 1;
+            hit_at = atk_hit_at(w, s); range = 26; dmg = 1;
         }
         else if(s == pstate::ATK3)
         {
-            hit_at = 13; range = 30; dmg = 2; knockdown = true;
+            hit_at = atk_hit_at(w, s); range = 30; dmg = 2; knockdown = true;
         }
         else if(s == pstate::KICK)
         {
-            hit_at = 13; range = 34; dmg = 2; knockdown = true;
+            hit_at = atk_hit_at(w, s); range = 34; dmg = 2; knockdown = true;
             if(w.combo_window > 0 && w.combo_step > 0)
             {
                 dmg = 3 + w.combo_step;      // pied combo : lanceur 360°
@@ -509,7 +536,7 @@ void player_update(world& w)
         }
         else  // SPECIAL
         {
-            hit_at = 16; range = 46; dmg = 3; knockdown = true; both = true;
+            hit_at = atk_hit_at(w, s); range = 46; dmg = 3; knockdown = true; both = true;
         }
 
         if(w.ptimer == hit_at)
@@ -1360,28 +1387,32 @@ void world_draw(world& w)
     int pframe = 0;
     switch(w.pstate_)
     {
-    case pstate::IDLE: pframe = (w.frames / 24) % 2; break;
-    case pstate::WALK: pframe = 2 + ((w.frames / 6) % 4); break;
-    case pstate::ATK1:   // windup -> impact -> recover
-        pframe = w.ptimer > 11 ? 6 : (w.ptimer > 8 ? 7 : 8); break;
+    case pstate::IDLE: pframe = (w.frames / 20) % 4; break;
+    case pstate::WALK: pframe = 4 + ((w.frames / 5) % 6); break;
+    case pstate::ATK1:
     case pstate::ATK2:
-        pframe = w.ptimer > 11 ? 6 : (w.ptimer > 8 ? 9 : 8); break;
     case pstate::ATK3:
-        pframe = w.ptimer > 15 ? 6 : (w.ptimer > 8 ? 10 : 8); break;
     case pstate::KICK:
-        pframe = w.ptimer > 15 ? 11 : (w.ptimer > 8 ? 12 : 8); break;
-    case pstate::HURT: pframe = 13; break;
-    case pstate::DOWN: pframe = 15; break;
-    case pstate::SPECIAL: pframe = 14; break;
-    case pstate::GRAB:
-    case pstate::THROW: pframe = 10; break;
+    {
+        int base = w.pstate_ == pstate::ATK1 ? 10
+                 : w.pstate_ == pstate::ATK2 ? 13
+                 : w.pstate_ == pstate::ATK3 ? 16 : 19;
+        int hit_at = atk_hit_at(w, w.pstate_);
+        pframe = w.ptimer > hit_at ? base
+               : (w.ptimer > hit_at - 3 ? base + 1 : base + 2);
+        break;
+    }
+    case pstate::HURT: pframe = 22; break;
+    case pstate::SPECIAL: pframe = 23; break;
+    case pstate::DOWN: pframe = 24; break;
+    case pstate::GRAB: pframe = 13; break;
+    case pstate::THROW: pframe = 17; break;
     default: pframe = 0; break;
     }
     set_frame(w.psprite, hi, pframe);
     w.psprite->set_x(w.px - w.cam_x - 120 + sx);
     w.psprite->set_y(w.py - 16 - 80 + sy);
     w.psprite->set_horizontal_flip(w.pfacing < 0);
-    w.psprite->set_vertical_flip(w.pstate_ == pstate::DOWN);
     bool blink = (w.piframe > 0) && ((w.frames / 4) % 2 == 0);
     w.psprite->set_visible(! blink);
     if(! w.pshadow)
@@ -1402,21 +1433,20 @@ void world_draw(world& w)
         int frame = 0;
         switch(e.state)
         {
-        case estate::ORBIT: frame = 1 + ((w.frames / 7) % 3); break;
-        case estate::FLEE: frame = 1 + ((w.frames / 4) % 3); break;
-        case estate::WINDUP: frame = 4; break;
-        case estate::STRIKE: frame = 5; break;
+        case estate::ORBIT: frame = 2 + ((w.frames / 7) % 4); break;
+        case estate::FLEE: frame = 2 + ((w.frames / 4) % 4); break;
+        case estate::WINDUP: frame = e.kind == ekind::DEFENSEUR ? 11 : 6; break;
+        case estate::STRIKE: frame = 7; break;
         case estate::HURT:
-        case estate::GRABBED: frame = 6; break;
+        case estate::GRABBED: frame = 9; break;
         case estate::DOWN:
-        case estate::FLYING: frame = 7; break;
-        default: frame = 0; break;
+        case estate::FLYING: frame = 10; break;
+        default: frame = (w.frames / 24) % 2; break;
         }
         set_frame(e.sprite, *d.item, frame);
         e.sprite->set_x(e.x - w.cam_x - 120 + sx);
         e.sprite->set_y(e.y - 16 - 80 + sy);
         e.sprite->set_horizontal_flip(e.facing < 0);
-        e.sprite->set_vertical_flip(e.state == estate::DOWN || e.state == estate::FLYING);
         bool eblink = (e.state == estate::DEAD) && ((e.timer / 4) % 2 == 0);
         e.sprite->set_visible(! eblink);
         if(! e.shadow)
@@ -1433,27 +1463,30 @@ void world_draw(world& w)
     {
         const enemy_def& d = enemy_def_of(w.boss.kind);
         int frame = 0;
-        if(w.boss_hit_flash > 0 || w.boss.state == estate::DEAD)
+        if(w.boss.state == estate::DEAD)
         {
-            frame = 2;
+            frame = 9;
+        }
+        else if(w.boss_hit_flash > 0)
+        {
+            frame = 7;
         }
         else if(w.boss_pattern == 1 || w.boss_pattern == 2)
         {
-            frame = 3;
+            frame = w.boss_ptimer > 28 ? 4 : (w.boss_ptimer > 14 ? 5 : 6);
         }
         else if(w.boss_pattern == 3)
         {
-            frame = 4;
+            frame = 8;
         }
         else
         {
-            frame = ((w.frames / 8) % 2) ? 5 : 1;
+            frame = 2 + ((w.frames / 8) % 2);
         }
         set_frame(w.boss.sprite, *d.item, frame);
         w.boss.sprite->set_x(w.boss.x - w.cam_x - 120 + sx);
         w.boss.sprite->set_y(w.boss.y - 32 - 80 + sy);
         w.boss.sprite->set_horizontal_flip(w.boss.facing < 0);
-        w.boss.sprite->set_vertical_flip(w.boss.state == estate::DEAD);
         bool bblink = (w.boss.state == estate::DEAD) && ((w.boss.timer / 4) % 2 == 0);
         w.boss.sprite->set_visible(! bblink);
         if(! w.bshadow)
