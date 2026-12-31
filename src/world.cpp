@@ -334,7 +334,7 @@ void projectiles_update(world& w)
 }
 
 // -------------------------------------------------------------------- joueur
-void player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_sides)
+bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_sides)
 {
     bool any_hit = false;
 
@@ -408,7 +408,10 @@ void player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
                     pickup pk;
                     pk.x = c.x;
                     pk.y = c.y;
-                    pk.sprite = bn::sprite_items::burger.create_sprite(0, 0);
+                    pk.weapon = w.rng.get_int(100) < 40;
+                    pk.sprite = pk.weapon
+                        ? bn::sprite_items::tray.create_sprite(0, 0)
+                        : bn::sprite_items::burger.create_sprite(0, 0);
                     w.pickups.push_back(pk);
                 }
             }
@@ -433,6 +436,7 @@ void player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
     {
         bn::sound_items::sfx_punch.play();
     }
+    return any_hit;
 }
 
 void player_update(world& w)
@@ -562,6 +566,10 @@ void player_update(world& w)
         if(s == pstate::ATK1 || s == pstate::ATK2)
         {
             hit_at = atk_hit_at(w, s); range = 26; dmg = 1;
+            if(w.has_weapon)
+            {
+                range = 34; dmg = 3;
+            }
         }
         else if(s == pstate::ATK3)
         {
@@ -586,7 +594,7 @@ void player_update(world& w)
         if(w.ptimer == hit_at)
         {
             w.freeze = both ? 6 : 3;
-            player_resolve_hit(w, range, hero_dmg(w, dmg), knockdown, both);
+            bool landed = player_resolve_hit(w, range, hero_dmg(w, dmg), knockdown, both);
             if(s == pstate::KICK)
             {
                 bn::sound_items::sfx_voice_kick.play();
@@ -595,11 +603,34 @@ void player_update(world& w)
             {
                 bn::sound_items::sfx_voice_punch.play();
             }
+            if(w.has_weapon && landed && (s == pstate::ATK1 || s == pstate::ATK2))
+            {
+                if(--w.weapon_uses <= 0)
+                {
+                    w.has_weapon = false;
+                    bn::sound_items::sfx_block.play();
+                }
+            }
         }
-        --w.ptimer;
-        if(w.ptimer <= 0)
+        else if(w.ptimer < hit_at - 2 && w.ptimer > 0 &&
+                (s == pstate::ATK1 || s == pstate::ATK2 || s == pstate::ATK3) &&
+                bn::keypad::a_pressed())
         {
-            w.pstate_ = pstate::IDLE;
+            // annulation de recuperation : enchainement immediat
+            int step = (w.combo_window > 0) ? bn::min(w.combo_step + 1, 3) : 1;
+            w.pstate_ = pstate(int(pstate::ATK1) + step - 1);
+            w.ptimer = atk_duration(w, w.pstate_);
+            w.combo_step = step;
+            w.combo_window = 26;
+            bn::sound_items::sfx_punch.play();
+        }
+        else
+        {
+            --w.ptimer;
+            if(w.ptimer <= 0)
+            {
+                w.pstate_ = pstate::IDLE;
+            }
         }
     }
     else if(w.pstate_ == pstate::GRAB)
@@ -827,7 +858,16 @@ void enemies_update(world& w)
             if(e.timer <= 0)
             {
                 e.state = estate::ORBIT;
-                e.cooldown = 46 + w.rng.get_int(40);
+                int cd = 46 + w.rng.get_int(40);
+                if(w.php < hero_max_hp(w) / 3)
+                {
+                    cd = cd * 3 / 2;   // joueur mal en point : on lui laisse souffler
+                }
+                else if(w.perfect)
+                {
+                    cd = cd * 3 / 4;   // joueur impeccable : on presse le rythme
+                }
+                e.cooldown = cd;
             }
             continue;
         }
@@ -895,6 +935,14 @@ void enemies_update(world& w)
         {
             e.state = estate::WINDUP;
             e.timer = d.armor ? 34 : 26;  // le costaud télégraphie plus longtemps
+            for(const entity& o : w.enemies)
+            {
+                if(&o != &e && o.state == estate::WINDUP)
+                {
+                    e.timer += 14;   // alternance : jamais deux windups synchrones
+                    break;
+                }
+            }
             if(w.rng.get_int(2) == 0)
             {
                 bn::sound_items::sfx_voice_windup.play();
@@ -1212,6 +1260,12 @@ void world_start(world& w)
     w.last_dir = 0;
     w.air_hit_done = 0;
     w.boss_ko_timer = 0;
+    w.has_weapon = false;
+    w.weapon_uses = 0;
+    if(w.weapon_sprite)
+    {
+        w.weapon_sprite->set_visible(false);
+    }
     w.pfacing = 1;
     w.php = hero_max_hp(w);
     w.pstate_ = pstate::IDLE;
@@ -1257,6 +1311,7 @@ void world_start(world& w)
 void world_clear(world& w)
 {
     w.fg_sprites.clear();
+    w.weapon_sprite.reset();
     if(w.psprite)
     {
         w.psprite.reset();
@@ -1478,8 +1533,21 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         }
         if(bn::abs(pk.x - w.px) < 14 && bn::abs(pk.y - w.py) < 12)
         {
-            w.php = bn::min(w.php + 30, hero_max_hp(w));
-            bn::sound_items::sfx_special.play();
+            if(pk.weapon && ! w.has_weapon)
+            {
+                w.has_weapon = true;
+                w.weapon_uses = 5;
+                bn::sound_items::sfx_block.play();
+            }
+            else if(! pk.weapon)
+            {
+                w.php = bn::min(w.php + 30, hero_max_hp(w));
+                bn::sound_items::sfx_special.play();
+            }
+            else
+            {
+                continue;   // deja arme : laisse la planche au sol
+            }
             pk.sprite.reset();
         }
     }
@@ -1582,6 +1650,21 @@ void world_draw(world& w)
     }
     w.pshadow->set_x(w.px - w.cam_x - 120 + sx);
     w.pshadow->set_y(w.py - 78 + sy);
+
+    // planche en main pendant les coups de poing
+    if(! w.weapon_sprite)
+    {
+        w.weapon_sprite = bn::sprite_items::tray.create_sprite(0, 0);
+    }
+    bool show_wpn = w.has_weapon && w.pstate_ >= pstate::ATK1 &&
+                    w.pstate_ <= pstate::ATK3;
+    w.weapon_sprite->set_visible(show_wpn);
+    if(show_wpn)
+    {
+        w.weapon_sprite->set_x(w.px + w.pfacing * 20 - w.cam_x - 120 + sx);
+        w.weapon_sprite->set_y(w.py - 34 - 80 + sy - w.pz);
+        w.weapon_sprite->set_horizontal_flip(w.pfacing < 0);
+    }
 
     // ennemis
     for(entity& e : w.enemies)

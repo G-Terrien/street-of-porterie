@@ -87,6 +87,7 @@ int main()
     int hiscore = read_hiscore();
     int continue_timer = 0;
     int death_pause = 0;
+    bool paused = false;
     bn::optional<bn::sprite_ptr> sel_h1, sel_h2;
 
     auto build_title = [&]()
@@ -272,6 +273,17 @@ int main()
         }
         else if(sc == scene::PLAY)
         {
+            if(bn::keypad::start_pressed())
+            {
+                paused = ! paused;
+            }
+            if(paused)
+            {
+                ui_sprites.clear();
+                gen_centered(text_generator, ui_sprites, 0, "PAUSE");
+                bn::core::update();
+                continue;
+            }
             bool level_done = false;
             bool player_dead = false;
             game::world_update(w, level_done, player_dead);
@@ -351,6 +363,7 @@ int main()
                 {
                     game::world_start(w);
                 }
+                paused = false;
                 for(int i = 7; i >= 0; --i)
                 {
                     bn::bg_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
