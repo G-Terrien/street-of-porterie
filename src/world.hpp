@@ -57,6 +57,7 @@ struct projectile
 struct pickup
 {
     bn::fixed x, y;
+    bool weapon = false;   // planche ramassable au lieu de burger
     bn::optional<bn::sprite_ptr> sprite;
 };
 
@@ -119,6 +120,10 @@ struct world
     bn::vector<projectile, 6> projectiles;
     bn::vector<fxe, 6> fxs;
     bn::vector<pickup, 4> pickups;
+
+    bool has_weapon = false;   // planche ramassee : coups boostes
+    int weapon_uses = 0;
+    bn::optional<bn::sprite_ptr> weapon_sprite;
 
     bn::random rng;
     int frames = 0;
