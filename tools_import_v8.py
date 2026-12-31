@@ -21,43 +21,63 @@ TARGETS = {
 FEET_BOSS = 62
 FEET = 55
 
-# sélection : id de cellule -> slot moteur (ordre legacy)
+# sélection étendue v9 : héros 25 frames, ennemis 12, boss 10
+# héros : idle x4 | marche x6 | punch1 windup/impact/recover | punch2 w/i/r |
+#         finisher w/i/r | kick w/i/r | hurt | special | down
+# ennemis : idle x2 | marche x4 | windup | impact | recover | hurt | down | guard
+# boss : idle x2 | marche x2 | windup | impact | recover | hurt | special | down
 SELECT = {
     "newa": {
-        16: ["R01C01", "R01C02", "R02C01", "R02C02", "R02C03", "R02C04",
-             "R07C01", "R10C02", "R10C03", "R11C03", "R09C02",
-             "R15C01", "R16C01", "R14C02", "R18C02", "R20C02"],
+        25: ["R01C01", "R01C02", "R01C03", "R05C01",
+             "R03C01", "R03C02", "R03C03", "R03C04", "R03C05", "R07C03",
+             "R11C01", "R11C03", "R11C05",
+             "R12C01", "R12C03", "R12C05",
+             "R12C02", "R10C03", "R09C05",
+             "R15C01", "R15C03", "R15C05",
+             "R14C02", "R18C02", "R19C03"],
     },
     "oize": {
-        16: ["R01C01", "R01C02", "R02C01", "R02C02", "R02C03", "R02C04",
-             "R03C01", "R05C01", "R05C02", "R06C01", "R09C01",
-             "R11C01", "R11C03", "R12C01", "R10C01", "R14C01"],
+        25: ["R01C01", "R01C02", "R01C03", "R07C01",
+             "R03C01", "R03C02", "R03C03", "R03C04", "R03C05", "R03C02",
+             "R05C01", "R05C04", "R07C02",
+             "R10C01", "R10C03", "R07C03",
+             "R08C01", "R10C04", "R01C05",
+             "R11C01", "R11C03", "R11C05",
+             "R09C01", "R10C05", "R15C03"],
     },
     "gamin": {
-        8: ["R02C01", "R02C02", "R02C03", "R02C04", "R05C01", "R05C03",
-            "R08C02", "R09C02"],
+        12: ["R03C01", "R03C03",
+             "R02C01", "R02C02", "R02C03", "R02C04",
+             "R05C01", "R05C03", "R03C05", "R06C01", "R09C02", "R03C02"],
     },
     "skateur": {
-        8: ["R01C02", "R04C01", "R04C02", "R04C03", "R05C01", "R05C05",
-            "R01C03", "R03C02"],
+        12: ["R01C02", "R01C04",
+             "R04C01", "R04C02", "R04C03", "R03C01",
+             "R05C01", "R05C05", "R01C01", "R01C03", "R03C02", "R03C03"],
     },
     "vendeur": {
-        8: ["R02C01", "R03C01", "R03C02", "R03C03", "R02C04", "R02C05",
-            "R03C05", "R03C04"],
+        12: ["R02C01", "R02C02",
+             "R03C01", "R03C02", "R03C03", "R03C02",
+             "R02C04", "R02C05", "R03C03", "R03C05", "R03C04", "R02C03"],
     },
     "rugbyman": {
-        8: ["R02C01", "R03C01", "R03C02", "R03C03", "R04C01", "R04C03",
-            "R04C02", "R04C04"],
+        12: ["R02C01", "R02C02",
+             "R03C01", "R03C02", "R03C03", "R03C04",
+             "R04C03", "R04C04", "R04C05", "R04C02", "R08C01", "R02C05"],
     },
     "rameur": {
-        6: ["R02C01", "R01C01", "R01C05", "R02C04", "R02C05", "R01C02"],
+        10: ["R02C01", "R02C02", "R01C02", "R01C03",
+             "R02C04", "R02C05", "R02C03", "R02C02", "R01C01", "R01C03"],
     },
     "marchande": {
-        6: [("rameur", "R04C01"), ("rameur", "R04C02"), "R01C01",
-            ("rameur", "R04C03"), ("rameur", "R04C04"), ("rameur", "R04C05")],
+        10: [("rameur", "R04C01"), ("rameur", "R04C02"),
+             ("rameur", "R04C03"), ("rameur", "R04C04"),
+             ("rameur", "R02C04"), ("rameur", "R02C05"), ("rameur", "R02C03"),
+             ("rameur", "R04C05"), ("rameur", "R02C05"), "R01C01"],
     },
     "kebabier": {
-        6: ["R03C01", "R03C02", "R03C03", "R03C04", "R03C05", "R03C02"],
+        10: ["R02C01", "R02C02", "R01C01", "R01C02",
+             "R02C03", "R02C05", "R02C04", "R03C01", "R02C04", "R04C02"],
     },
 }
 
@@ -137,7 +157,7 @@ def quantize_sheet(frames, path, frame_h=64):
         for px in f.reshape(-1, 4):
             key = tuple(px[:3])
             if px[3] > 0 and key not in lut:
-                lut[key] = min(colors, key=lambda q: sum((u - v) ** 2 for u, v in zip(key, q)))
+                lut[key] = min(colors, key=lambda q: sum((int(u) - int(v)) ** 2 for u, v in zip(key, q)))
     pal = [(255, 0, 255)] + colors
     while len(pal) < 16:
         pal.append((0, 0, 0))
@@ -153,7 +173,7 @@ def quantize_sheet(frames, path, frame_h=64):
                 else:
                     near = lut.get((r, g, b))
                     if near is None:
-                        near = min(colors, key=lambda q: sum((u - v) ** 2 for u, v in zip((r, g, b), q)))
+                        near = min(colors, key=lambda q: sum((int(u) - int(v)) ** 2 for u, v in zip((r, g, b), q)))
                     po[x, fi * frame_h + y] = 1 + colors.index(near)
     out.save(path)
     with open(path.replace(".bmp", ".json"), "w") as jf:
