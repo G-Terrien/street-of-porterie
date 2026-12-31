@@ -136,10 +136,23 @@ inline const level_def& level_def_of(int level_index)
               { 3, 1, 2, -1, -1, -1, -1 } },
             ekind::BOSS_CHEF,
             "LE KEBABIER", "PAS DE BURGER POUR TOI !" 
+        },
+        { // Niveau 4 : le dernier service — boss rush, décors réutilisés
+            &bn::regular_bg_items::cantine_far, &bn::regular_bg_items::cantine_near,
+            &bn::sprite_items::cantine_fg,
+            &bn::dmg_music_items::cantine, "NIVEAU 4", "LE DERNIER SERVICE",
+            { { 3, 2, 1, 0, -1, -1, -1 },
+              { 3, 2, 2, 1, -1, -1, -1 },
+              { 3, 3, 2, 1, -1, -1, -1 },
+              { 0, 3, 2, -1, -1, -1, -1 },
+              { 3, 2, 1, 0, -1, -1, -1 },
+              { 3, 3, 2, -1, -1, -1, -1 } },
+            ekind::BOSS_CHEF,
+            "LES TROIS BOS", "PERSONNE NE PART AVEC UN BURGER !" 
         }
     };
     return defs[level_index];
 }
 
-constexpr int level_count = 3;
+constexpr int level_count = 4;
 }

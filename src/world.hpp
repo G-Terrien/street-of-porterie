@@ -140,6 +140,7 @@ struct world
     int boss_ptimer = 0;
     int boss_summoned = 0;
     int boss_special_used = 0;
+    int boss_rush_idx = 0;
     int boss_siffl_hits = 0;
 
     bn::vector<crate, 2> crates;

@@ -384,6 +384,24 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
         }
     }
 
+    // projectiles ennemis : destructibles d'un coup
+    for(int pi = int(w.projectiles.size()) - 1; pi >= 0; --pi)
+    {
+        projectile& p = w.projectiles[pi];
+        bn::fixed pdx = (p.x - w.px) * w.pfacing;
+        bool p_in = both_sides ? bn::abs(p.x - w.px) < range
+                               : (pdx >= -6 && pdx <= range + 6);
+        if(p_in && bn::abs(p.y - (w.py - 24)) < 28)
+        {
+            spawn_fx(w, p.x, p.y);
+            w.score += 10;
+            bn::sound_items::sfx_block.play();
+            p.sprite.reset();
+            w.projectiles.erase(w.projectiles.begin() + pi);
+            any_hit = true;
+        }
+    }
+
     // caisses destructibles
     for(crate& c : w.crates)
     {
@@ -1189,8 +1207,12 @@ void boss_update(world& w)
 void boss_intro(world& w)
 {
     const level_def& lv = level_def_of(w.level);
-    const enemy_def& d = enemy_def_of(lv.boss);
-    w.boss.kind = lv.boss;
+    static constexpr ekind rush_order[3] = {
+        ekind::BOSS_DELEGUE, ekind::BOSS_CPE, ekind::BOSS_CHEF
+    };
+    ekind kind = (w.level == 3) ? rush_order[w.boss_rush_idx] : lv.boss;
+    const enemy_def& d = enemy_def_of(kind);
+    w.boss.kind = kind;
     w.boss.hp = scaled_dmg(w, d.hp * 10) / 10;   // PV boss selon la difficulté
     if(w.boss.hp < 1)
     {
@@ -1260,6 +1282,7 @@ void world_start(world& w)
     w.last_dir = 0;
     w.air_hit_done = 0;
     w.boss_ko_timer = 0;
+    w.boss_rush_idx = 0;
     w.has_weapon = false;
     w.weapon_uses = 0;
     if(w.weapon_sprite)
@@ -1440,6 +1463,14 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
     case wphase::BOSS:
         if(w.boss.state == estate::DEAD && w.boss.timer <= 0)
         {
+            if(w.level == 3 && w.boss_rush_idx < 2)
+            {
+                // boss rush : le suivant entre en scène
+                ++w.boss_rush_idx;
+                w.boss_ko_timer = 60;
+                boss_intro(w);
+                break;
+            }
             w.phase_ = wphase::CLEAR;
             w.boss_ko_timer = 90;
             bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
@@ -1904,7 +1935,8 @@ void hud(world& w, bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>
     if((w.phase_ == wphase::BOSS_INTRO || w.phase_ == wphase::BOSS) &&
        w.boss.state != estate::DEAD)
     {
-        const enemy_def& d = enemy_def_of(level_def_of(w.level).boss);
+        const enemy_def& d = enemy_def_of(w.boss_active ? w.boss.kind
+                                    : level_def_of(w.level).boss);
         int bmax = d.hp;
         int bseg = (w.boss.hp * 16 + bmax - 1) / bmax;
         if(w.phase_ == wphase::BOSS_INTRO)
