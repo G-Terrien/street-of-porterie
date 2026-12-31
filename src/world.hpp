@@ -21,7 +21,7 @@ constexpr int max_attackers = 2;  // escouade : 2 attaquants actifs max
 
 enum class estate : unsigned char
 {
-    ORBIT, WINDUP, STRIKE, HURT, DOWN, GRABBED, FLYING, DEAD
+    ORBIT, WINDUP, STRIKE, HURT, DOWN, GRABBED, FLYING, DEAD, FLEE
 };
 
 enum class pstate : unsigned char
@@ -56,6 +56,13 @@ struct projectile
 struct pickup
 {
     bn::fixed x, y;
+    bn::optional<bn::sprite_ptr> sprite;
+};
+
+struct crate
+{
+    bn::fixed x, y;
+    int hp = 2;
     bn::optional<bn::sprite_ptr> sprite;
 };
 
@@ -120,6 +127,14 @@ struct world
     int boss_summoned = 0;
     int boss_special_used = 0;
     int boss_siffl_hits = 0;
+
+    bn::vector<crate, 2> crates;
+    int combo_hits = 0;
+    int combo_timer = 0;
+    bool perfect = true;
+    int bonus_pool = 0;
+    int difficulty = 1;
+    bool two_player = false;
 };
 
 void world_start(world& w);

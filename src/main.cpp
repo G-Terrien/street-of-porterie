@@ -1,4 +1,5 @@
 #include "bn_core.h"
+#include "bn_sprite_palettes.h"
 #include "bn_bg_palettes.h"
 #include "bn_keypad.h"
 #include "bn_string.h"
@@ -40,7 +41,7 @@ void write_hiscore(int score)
     }
 }
 
-enum class scene : unsigned char { TITLE, SELECT, PLAY, GAMEOVER, WIN };
+enum class scene : unsigned char { TITLE, STORY, SELECT, PLAY, GAMEOVER, WIN };
 
 void gen_centered(bn::sprite_text_generator& tg, bn::vector<bn::sprite_ptr, 64>& out,
                   bn::fixed y, const bn::string_view& text)
@@ -58,6 +59,7 @@ int main()
 
     bn::sprite_text_generator text_generator(common::fixed_8x8_sprite_font);
     bn::vector<bn::sprite_ptr, 64> ui_sprites;
+    int story_page = 0;
     game::world w;
     scene sc = scene::TITLE;
     int hiscore = read_hiscore();
@@ -76,6 +78,9 @@ int main()
         bn::string<24> hi_txt = "RECORD ";
         hi_txt += bn::to_string<10>(hiscore);
         gen_centered(text_generator, ui_sprites, 48, hi_txt);
+        bn::string<24> df_txt = "B : DIFFICULTE ";
+        df_txt += w.difficulty == 0 ? "FACILE" : (w.difficulty == 1 ? "NORMAL" : "ARCADE");
+        gen_centered(text_generator, ui_sprites, 60, df_txt);
     };
 
     auto build_select = [&]()
@@ -87,6 +92,31 @@ int main()
         gen_centered(text_generator, ui_sprites, 42,
                      w.hero_id ? "FRAPPES ET VIE ++" : "VITESSE ++");
         gen_centered(text_generator, ui_sprites, 58, "GAUCHE/DROITE puis A");
+        gen_centered(text_generator, ui_sprites, 70,
+                     w.two_player ? "MODE : 2 JOUEURS ALTERNES" : "SELECT : 2 JOUEURS");
+    };
+
+    auto build_story = [&](int page)
+    {
+        ui_sprites.clear();
+        if(page == 0)
+        {
+            gen_centered(text_generator, ui_sprites, -20, "CE SOIR, NEWA ET OIZE");
+            gen_centered(text_generator, ui_sprites, -8, "VEULENT S'ACHETER");
+            gen_centered(text_generator, ui_sprites, 4, "DES BURGERS.");
+        }
+        else if(page == 1)
+        {
+            gen_centered(text_generator, ui_sprites, -20, "MAIS LA FILE DU KEBAB");
+            gen_centered(text_generator, ui_sprites, -8, "EST BARREEE");
+            gen_centered(text_generator, ui_sprites, 4, "PAR DES LASCARS !");
+        }
+        else
+        {
+            gen_centered(text_generator, ui_sprites, -20, "EN ROUTE POUR");
+            gen_centered(text_generator, ui_sprites, -8, "LES BURGERS !");
+        }
+        gen_centered(text_generator, ui_sprites, 40, "A/START : SUITE");
     };
 
     build_title();
@@ -95,13 +125,36 @@ int main()
     {
         if(sc == scene::TITLE)
         {
+            if(bn::keypad::b_pressed())
+            {
+                w.difficulty = (w.difficulty + 1) % 3;
+                build_title();
+            }
             if(bn::keypad::start_pressed())
             {
                 ui_sprites.clear();
-                sc = scene::SELECT;
-                sel_h1 = bn::sprite_items::hero1.create_sprite(-50, -6, 0);
-                sel_h2 = bn::sprite_items::hero2.create_sprite(50, -6, 0);
-                build_select();
+                sc = scene::STORY;
+                story_page = 0;
+                build_story(story_page);
+            }
+        }
+        else if(sc == scene::STORY)
+        {
+            if(bn::keypad::a_pressed() || bn::keypad::start_pressed())
+            {
+                ++story_page;
+                if(story_page >= 3)
+                {
+                    ui_sprites.clear();
+                    sc = scene::SELECT;
+                    sel_h1 = bn::sprite_items::hero1.create_sprite(-50, -6, 0);
+                    sel_h2 = bn::sprite_items::hero2.create_sprite(50, -6, 0);
+                    build_select();
+                }
+                else
+                {
+                    build_story(story_page);
+                }
             }
         }
         else if(sc == scene::SELECT)
@@ -110,6 +163,12 @@ int main()
             {
                 w.hero_id = w.hero_id ? 0 : 1;
                 bn::sound_items::sfx_punch.play();
+                build_select();
+            }
+            if(bn::keypad::select_pressed())
+            {
+                w.two_player = ! w.two_player;
+                bn::sound_items::sfx_whistle.play();
                 build_select();
             }
             if(sel_h1)
@@ -157,6 +216,10 @@ int main()
                     --w.lives;
                     if(w.lives > 0)
                     {
+                        if(w.two_player)
+                        {
+                            w.hero_id = w.hero_id ? 0 : 1;   // l'autre joueur prend le relais
+                        }
                         game::world_start(w);  // respawn au début du niveau
                     }
                     else
@@ -183,6 +246,12 @@ int main()
 
             if(level_done && death_pause == 0)
             {
+                for(int i = 1; i <= 8; ++i)
+                {
+                    bn::bg_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+                    bn::sprite_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+                    bn::core::update();
+                }
                 ++w.level;
                 if(w.level >= game::level_count)
                 {
@@ -203,6 +272,14 @@ int main()
                 {
                     game::world_start(w);
                 }
+                for(int i = 7; i >= 0; --i)
+                {
+                    bn::bg_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+                    bn::sprite_palettes::set_fade(bn::color(0, 0, 0), bn::fixed(i) / 8);
+                    bn::core::update();
+                }
+                bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
+                bn::sprite_palettes::set_fade(bn::color(0, 0, 0), 0);
             }
         }
         else if(sc == scene::GAMEOVER)

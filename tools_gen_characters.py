@@ -210,7 +210,34 @@ def pad64(frames):
     return out
 
 
+def despeckle(frame):
+    w, h = frame.size
+    src = frame.load()
+    to_clear = []
+    for y in range(h):
+        for x in range(w):
+            if src[x, y][3] == 0:
+                continue
+            nb = 0
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and src[nx, ny][3] > 0:
+                        nb += 1
+            if nb <= 1:
+                to_clear.append((x, y))
+    for x, y in to_clear:
+        src[x, y] = (0, 0, 0, 0)
+    if to_clear and getattr(frame, "_despeckle_pass", 0) < 3:
+        frame._despeckle_pass = getattr(frame, "_despeckle_pass", 0) + 1
+        return despeckle(frame)
+    return frame
+
+
 def sheet(frames, path, frame_h=None):
+    frames = [despeckle(f) for f in frames]
     im = Image.new("RGBA", (frames[0].width, frames[0].height * len(frames)))
     for i, f in enumerate(frames):
         im.paste(f, (0, i * f.height))
