@@ -89,6 +89,7 @@ struct world
 
     bn::optional<bn::regular_bg_ptr> far_bg;
     bn::optional<bn::regular_bg_ptr> near_bg;
+    bn::vector<bn::sprite_ptr, 5> fg_sprites;   // couche premier plan (parallaxe)
 
     pstate pstate_ = pstate::IDLE;
     bn::fixed px = 120, py = 128;

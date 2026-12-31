@@ -19,6 +19,9 @@
 #include "bn_regular_bg_items_couloir_near.h"
 #include "bn_regular_bg_items_cantine_far.h"
 #include "bn_regular_bg_items_cantine_near.h"
+#include "bn_sprite_items_cour_fg.h"
+#include "bn_sprite_items_couloir_fg.h"
+#include "bn_sprite_items_cantine_fg.h"
 #include "bn_dmg_music_items_cour.h"
 #include "bn_dmg_music_items_couloir.h"
 #include "bn_dmg_music_items_cantine.h"
@@ -81,6 +84,7 @@ struct level_def
 {
     const bn::regular_bg_item* far_bg;
     const bn::regular_bg_item* near_bg;
+    const bn::sprite_item* fg_bg;
     const bn::dmg_music_item* music;
     const char* title;
     const char* subtitle;
@@ -96,6 +100,7 @@ inline const level_def& level_def_of(int level_index)
     static constexpr level_def defs[] = {
         { // Niveau 1 : la cour
             &bn::regular_bg_items::cour_far, &bn::regular_bg_items::cour_near,
+            &bn::sprite_items::cour_fg,
             &bn::dmg_music_items::cour, "NIVEAU 1", "LES QUAIS DE L'ERDRE",
             { { 0, 0, -1, -1, -1, -1, -1 },
               { 0, 0, 0, -1, -1, -1, -1 },
@@ -108,6 +113,7 @@ inline const level_def& level_def_of(int level_index)
         },
         { // Niveau 2 : les couloirs
             &bn::regular_bg_items::couloir_far, &bn::regular_bg_items::couloir_near,
+            &bn::sprite_items::couloir_fg,
             &bn::dmg_music_items::couloir, "NIVEAU 2", "LE MARCHE",
             { { 0, 0, 2, -1, -1, -1, -1 },
               { 1, 2, 2, -1, -1, -1, -1 },
@@ -120,6 +126,7 @@ inline const level_def& level_def_of(int level_index)
         },
         { // Niveau 3 : la cantine
             &bn::regular_bg_items::cantine_far, &bn::regular_bg_items::cantine_near,
+            &bn::sprite_items::cantine_fg,
             &bn::dmg_music_items::cantine, "NIVEAU 3", "LA RUE DES COMMERCES",
             { { 2, 2, -1, -1, -1, -1, -1 },
               { 0, 3, -1, -1, -1, -1, -1 },

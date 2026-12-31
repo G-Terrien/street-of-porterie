@@ -1178,9 +1178,16 @@ void world_start(world& w)
     const level_def& lv = level_def_of(w.level);
     w.far_bg.reset();
     w.near_bg.reset();
+    w.fg_sprites.clear();
     bn::bg_palettes::set_fade(bn::color(0, 0, 0), 0);
     w.far_bg = lv.far_bg->create_bg(8, -16);
     w.near_bg = lv.near_bg->create_bg(8, -48);
+    for(int i = 0; i < 5; ++i)
+    {
+        bn::sprite_ptr sp = lv.fg_bg->create_sprite(0, 48, i % 4);
+        sp.set_bg_priority(0);
+        w.fg_sprites.push_back(bn::move(sp));
+    }
     apply_level_tint(w);
     w.px = 120;
     w.py = 128;
@@ -1235,6 +1242,7 @@ void world_start(world& w)
 
 void world_clear(world& w)
 {
+    w.fg_sprites.clear();
     if(w.psprite)
     {
         w.psprite.reset();
@@ -1503,6 +1511,15 @@ void world_draw(world& w)
     {
         w.near_bg->set_x(8 - w.cam_x + sx);
         w.near_bg->set_y(-48 + sy);
+    }
+    if(! w.fg_sprites.empty())
+    {
+        int off = ((w.cam_x * 3) / 2) % 256;
+        for(int i = 0; i < int(w.fg_sprites.size()); ++i)
+        {
+            w.fg_sprites[i].set_x(-off + i * 64 - 120 + sx * 2);
+            w.fg_sprites[i].set_y(48 + sy);
+        }
     }
 
     // joueur
