@@ -385,7 +385,7 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
     }
 
     // projectiles ennemis : destructibles d'un coup
-    for(int pi = int(w.projectiles.size()) - 1; pi >= 0; --pi)
+    for(int pi = w.projectiles.size() - 1; pi >= 0; --pi)
     {
         projectile& p = w.projectiles[pi];
         bn::fixed pdx = (p.x - w.px) * w.pfacing;
@@ -1628,7 +1628,7 @@ void world_draw(world& w)
     if(! w.fg_sprites.empty())
     {
         int off = ((w.cam_x * 3) / 2) % 256;
-        for(int i = 0; i < int(w.fg_sprites.size()); ++i)
+        for(int i = 0; i < w.fg_sprites.size(); ++i)
         {
             w.fg_sprites[i].set_x(-off + i * 64 - 120 + sx * 2);
             w.fg_sprites[i].set_y(48 + sy);

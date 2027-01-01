@@ -10,35 +10,53 @@ Envie de burgers ! Newa et Oize traversent le quartier de Porterie (Nantes)
 pour aller chercher leurs burgers : les quais de l'Erdre au couchant,
 le marché du Linot puis la rue des commerces. Sur le chemin : gamins en
 trottinette, vendeurs du marché, skateurs lanceurs de canettes, rugbymen
-et trois boss : **Le Rameur**, **La Marchande** et **Le Kebabier**.
+et trois boss : **Le Rameur**, **La Marchande** et **Le Kebabier** —
+avant le boss rush final du **Dernier Service**.
 
 ## Contrôles
 
 - **Croix** : déplacement (x : avancer, y : profondeur de la rue)
-- **A** : coup de poing (chaîne en combo ×3, le 3e est un finisher)
-- **B** : coup de pied (longue portée, met à terre)
-- **A+B** : coup spécial tournoi de sac à burgers — coûte 10 PV, touche tout autour
-- **START** : valider / continuer
+- **A** : coup de poing (combo ×3, le 3e est un finisher ; **A pendant la
+  récupération annule l'animation et enchaîne**)
+- **B** : coup de pied (longue portée, met à terre ; **B en l'air :
+  coup de pied sauté**)
+- **A+B** : coup spécial tournoyant — coûte 10 PV, touche tout autour
+- **L** : saut (invulnérable en plein vol, contrôle aérien)
+- **Double-tap gauche/droite** : course (×1,7) ; **A en courant :
+  attaque épaule**
+- **START** : valider / **pause en jeu** / continuer
 
 ## Systèmes de jeu (niveau « studio »)
 
-- **Escouades** : 2 attaquants actifs maximum, les autres tournent autour du joueur
-  (modèle Streets of Rage 2) ; poursuite télégraphiée avant chaque attaque.
+- **Escouades** : 2 attaquants actifs maximum, les autres tournent autour du
+  joueur (modèle Streets of Rage 2) ; windups décalés pour ne jamais frapper
+  à l'unisson, et difficulté adaptative (les ennemis pressent un joueur
+  impeccable, respirent quand il est au fond de sa barre).
 - **4 types d'ennemis** : fonceur, défenseur (pare le premier coup), lanceur
-  (projets de papier, garde distance), costaud (super-armure, frappes lourdes).
+  (canettes destructibles d'un coup, garde distance), costaud
+  (super-armure, frappes lourdes).
 - **Saisie/projection** : un ennemi presque KO attrapé d'un coup de poing est
-  projeté et balaie ses collègues.
+  projecté et balaie ses collègues.
+- **Arme ramassable** : les caisses destructibles lâchent une planche
+  (40 %) — 5 coups à dégâts ×3, ou un burger qui soigne.
 - **Game feel** : hit stop à l'impact, recul, invincibilité clignotante,
-  secousse d'écran, étoiles d'impact.
-- **3 niveaux parallaxe** (cour / couloirs / cantine) à 2 couches défilantes,
-  palettes 16 couleurs, caméra à avance monotone façon beat 'em up arcade.
-- **3 boss** à patterns télégraphiés et phases (charge, sifflet sonique, plateaux).
-- **Progression** : 3 vies, 2 continues avec compte à rebours, hi-score en SRAM.
+  secousse d'écran, étoiles d'impact, intro de boss animée (barre de vie
+  qui se remplit) et « KO ! » à la mort.
+- **4 niveaux** : quais de l'Erdre au couchant, marché du Linot, rue des
+  commerces crépusculaire, puis « Le Dernier Service » (boss rush) —
+  3 couches de parallaxe (lointain, proche, silhouettes de premier plan
+  qui défilent devant les personnages), sols texturés, teinte d'ambiance
+  par niveau.
+- **4 boss** : les trois boss à patterns télégraphiés (charge, sifflet
+  sonique, broche double) puis le triple assaut final.
+- **Progression** : 3 vies, 2 continues avec compte à rebours, chrono,
+  bonus de temps, hi-score en SRAM.
 - **2 héros jouables** : Newa (rapide et vif) et Oize (lent et fort :
-  plus de PV, +50 % dégâts), sprites 64x64 à 12 frames d'animation,
-  ombres portées et contours propres (rendu façon Final Fight One).
-- **Audio** : 3 musiques chiptune DMG (mod2gbt) + thème de boss + jingles
-  victoire/défaite, 8 effets sonores maxmod.
+  plus de PV, +50 % de dégâts, coups plus lents), timings d'attaque par
+  héros, ombres portées, vraies poses de chute.
+- **Audio** : musiques chiptune DMG (mod2gbt) + thème de boss + jingles
+  victoire/défaite, effets sonores maxmod et **voix digitisées** (HYA,
+  TCHAK, AAH, GRRR, rire de boss).
 
 ## Compiler
 
@@ -49,25 +67,32 @@ et le clone de [Butano](https://github.com/GValiente/butano) dans `../butano`.
 make -j8
 ```
 
-Produit `street_of_porterie.gba` (~270 Ko).
+Produit `street_of_porterie.gba` (~630 Ko).
 
 ## Regénérer les assets
 
-- `tools_gen_characters.py` — sprites héros (8 poses), ennemis (6 poses), boss 64x64,
-  projectiles, étoiles d'impact, cœurs et barres de vie.
-- `tools_gen_stages.py` — 3 niveaux × 2 couches de parallaxe, palettes maîtrisées
+- `tools_gen_characters.py` — sprites héros/ennememis/boss 64x64, projectiles,
+  étoiles d'impact, cœurs et barres de vie (génération procédurale de repli).
+- `tools_gen_stages.py` — niveaux × 2 couches de parallaxe, palettes maîtrisées
   (index 0 réservé à la transparence).
-- `tools_gen_music.py` — 6 morceaux MOD 4 canaux (convertis par mod2gbt).
-- `tools_gen_sfx.py` — 8 SFX .wav synthétisés.
+- `tools_gen_music.py` — morceaux MOD 4 canaux (convertis par mod2gbt).
+- `tools_gen_sfx.py` — SFX .wav synthétisés.
+- `tools_gen_voices_v12.py` — voix digitisées (synthèse carré + bruit).
+- `tools_import_v10.py` — import des planches de sprites externes (cellules
+  détectées + sélection par slot, replis sur cellules vérifiées).
+- `tools_import_bg_v11.py` — import des décors externes (silhouettes de
+  premier plan, bandes de sol).
 - Police : `common_fixed_8x8_font` (exemples Butano).
 
 ## Architecture du code
 
-- `src/data.hpp` — données pures : stats d'ennemis, tables de vagues, définitions
-  de niveaux (données séparées de la logique).
-- `src/world.hpp/.cpp` — machine à états joueur/ennemis/boss, escouades,
-  projectiles, phases de niveau, rendu et HUD.
-- `src/main.cpp` — scènes (titre, sélection, jeu, continue, victoire), SRAM.
+- `src/data.hpp` — données pures : stats d'ennemis, tables de vagues,
+  définitions de niveaux (données séparées de la logique).
+- `src/world.hpp/.cpp` — machine à états joueur/ennemis/boss (saut, course,
+  combos avec annulation, arme), escouades, projectiles destructibles,
+  phases de niveau, boss rush, rendu et HUD.
+- `src/main.cpp` — scènes (titre, histoire, sélection, jeu, pause, continue,
+  victoire) avec fondus, SRAM.
 
 ## Installation sur TrimUI Smart Pro
 
