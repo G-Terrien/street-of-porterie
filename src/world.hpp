@@ -30,7 +30,7 @@ enum class pstate : unsigned char
     JUMP, AIRKICK, RUNATK
 };
 
-enum class fxkind : unsigned char { SPARK, BLOCKED };
+enum class fxkind : unsigned char { SPARK };
 
 struct entity
 {

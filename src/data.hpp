@@ -97,6 +97,11 @@ struct level_def
 
 inline const level_def& level_def_of(int level_index)
 {
+    constexpr int def_count = 4;
+    if(level_index < 0 || level_index >= def_count)
+    {
+        level_index = def_count - 1;
+    }
     static constexpr level_def defs[] = {
         { // Niveau 1 : la cour
             &bn::regular_bg_items::cour_far, &bn::regular_bg_items::cour_near,
