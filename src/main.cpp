@@ -190,20 +190,20 @@ int main()
             if(bn::keypad::left_pressed() || bn::keypad::right_pressed())
             {
                 w.difficulty = (w.difficulty + 1) % 3;
-                bn::sound_items::sfx_punch.play();
+                bn::sound_items::sfx_punch.play_optional();
                 build_options();
             }
             if(bn::keypad::a_pressed())
             {
                 w.two_player = ! w.two_player;
-                bn::sound_items::sfx_whistle.play();
+                bn::sound_items::sfx_whistle.play_optional();
                 build_options();
             }
             if(bn::keypad::b_pressed())
             {
                 write_hiscore(0);
                 hiscore = 0;
-                bn::sound_items::sfx_ko.play();
+                bn::sound_items::sfx_ko.play_optional();
                 build_options();
             }
             if(bn::keypad::start_pressed())
@@ -237,13 +237,13 @@ int main()
             if(bn::keypad::left_pressed() || bn::keypad::right_pressed())
             {
                 w.hero_id = w.hero_id ? 0 : 1;
-                bn::sound_items::sfx_punch.play();
+                bn::sound_items::sfx_punch.play_optional();
                 build_select();
             }
             if(bn::keypad::select_pressed())
             {
                 w.two_player = ! w.two_player;
-                bn::sound_items::sfx_whistle.play();
+                bn::sound_items::sfx_whistle.play_optional();
                 build_select();
             }
             if(sel_h1)

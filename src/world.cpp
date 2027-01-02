@@ -126,7 +126,7 @@ void spawn_wave(world& w)
         c.sprite = bn::sprite_items::crate.create_sprite(0, 0);
         w.crates.push_back(c);
     }
-    bn::sound_items::sfx_wave.play();
+    bn::sound_items::sfx_wave.play_optional();
     ++w.wave_idx;
 }
 
@@ -151,7 +151,7 @@ void kill_entity(world& w, entity& e, const enemy_def& d)
     e.state = estate::DEAD;
     e.timer = 36;
     w.score += d.score;
-    bn::sound_items::sfx_ko.play();
+    bn::sound_items::sfx_ko.play_optional();
     spawn_fx(w, e.x, e.y - 16);
     if(! w.pickups.full() &&
        w.rng.get_int(100) < 22 + w.level * 8 +
@@ -176,7 +176,7 @@ void damage_enemy(world& w, entity& e, int dmg, int dir, bool knockdown)
     if(e.guard_ready)
     {
         e.guard_ready = false;
-        bn::sound_items::sfx_block.play();
+        bn::sound_items::sfx_block.play_optional();
         spawn_fx(w, e.x - dir * 10, e.y - 18);
         if(e.state != estate::DEAD && w.rng.get_int(100) < 55)
         {
@@ -188,7 +188,7 @@ void damage_enemy(world& w, entity& e, int dmg, int dir, bool knockdown)
 
     e.hp -= dmg;
     w.freeze = 2;
-    bn::sound_items::sfx_hurt.play();
+    bn::sound_items::sfx_hurt.play_optional();
     spawn_fx(w, e.x + dir * 8, e.y - 20);
 
     if(e.hp <= 0)
@@ -216,14 +216,14 @@ void damage_boss(world& w, int dmg)
     w.boss.hp -= dmg;
     w.freeze = 2;
     w.boss_hit_flash = 8;
-    bn::sound_items::sfx_hurt.play();
+    bn::sound_items::sfx_hurt.play_optional();
     spawn_fx(w, w.boss.x, w.boss.y - 34);
     if(w.boss.hp <= 0)
     {
         w.boss.state = estate::DEAD;
         w.boss.timer = 60;
         w.score += enemy_def_of(w.boss.kind).score;
-        bn::sound_items::sfx_ko.play();
+        bn::sound_items::sfx_ko.play_optional();
     }
 }
 
@@ -263,8 +263,8 @@ void hurt_player(world& w, int dmg, int dir, bool knockdown)
     w.php -= dmg;
     w.perfect = false;
     w.shake = bn::max(w.shake, 6);
-    bn::sound_items::sfx_hurt.play();
-    bn::sound_items::sfx_voice_hurt.play();
+    bn::sound_items::sfx_hurt.play_optional();
+    bn::sound_items::sfx_voice_hurt.play_optional();
     spawn_fx(w, w.px, w.py - 20);
     w.px -= dir * 14;
     if(w.php <= 0)
@@ -362,7 +362,7 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
                 w.pstate_ = pstate::GRAB;
                 w.ptimer = 22;
                 any_hit = true;
-                bn::sound_items::sfx_punch.play();
+                bn::sound_items::sfx_punch.play_optional();
                 break;
             }
             damage_enemy(w, e, dmg, w.pfacing, knockdown);
@@ -395,7 +395,7 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
         {
             spawn_fx(w, p.x, p.y);
             w.score += 10;
-            bn::sound_items::sfx_block.play();
+            bn::sound_items::sfx_block.play_optional();
             p.sprite.reset();
             w.projectiles.erase(w.projectiles.begin() + pi);
             any_hit = true;
@@ -419,7 +419,7 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
             {
                 c.sprite.reset();
                 w.score += 50;
-                bn::sound_items::sfx_ko.play();
+                bn::sound_items::sfx_ko.play_optional();
                 spawn_fx(w, c.x, c.y - 16);
                 if(! w.pickups.full())
                 {
@@ -435,7 +435,7 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
             }
             else
             {
-                bn::sound_items::sfx_block.play();
+                bn::sound_items::sfx_block.play_optional();
             }
         }
     }
@@ -452,7 +452,7 @@ bool player_resolve_hit(world& w, int range, int dmg, bool knockdown, bool both_
 
     if(! any_hit && ! both_sides)
     {
-        bn::sound_items::sfx_punch.play();
+        bn::sound_items::sfx_punch.play_optional();
     }
     return any_hit;
 }
@@ -523,7 +523,7 @@ void player_update(world& w)
             w.pz = bn::fixed(0.1);
             w.air_hit_done = 0;
             w.running = false;
-            bn::sound_items::sfx_whistle.play();
+            bn::sound_items::sfx_whistle.play_optional();
             return;
         }
         if(w.running && bn::keypad::a_pressed())   // attaque épaule en course
@@ -531,7 +531,7 @@ void player_update(world& w)
             w.running = false;
             w.pstate_ = pstate::RUNATK;
             w.ptimer = 16;
-            bn::sound_items::sfx_punch.play();
+            bn::sound_items::sfx_punch.play_optional();
             return;
         }
 
@@ -546,7 +546,7 @@ void player_update(world& w)
                 w.pstate_ = pstate::SPECIAL;
                 w.ptimer = atk_duration(w, pstate::SPECIAL);
                 w.shake = 12;
-                bn::sound_items::sfx_special.play();
+                bn::sound_items::sfx_special.play_optional();
             }
         }
         else if(bn::keypad::b_pressed())
@@ -555,7 +555,7 @@ void player_update(world& w)
             {
                 // combo poing-poing-pied : coup de pied lanceur boosté
                 w.combo_window = 22;
-                bn::sound_items::sfx_whistle.play();
+                bn::sound_items::sfx_whistle.play_optional();
             }
             else
             {
@@ -564,7 +564,7 @@ void player_update(world& w)
             }
             w.pstate_ = pstate::KICK;
             w.ptimer = atk_duration(w, pstate::KICK);
-            bn::sound_items::sfx_punch.play();
+            bn::sound_items::sfx_punch.play_optional();
         }
         else if(bn::keypad::a_pressed())
         {
@@ -615,18 +615,18 @@ void player_update(world& w)
             bool landed = player_resolve_hit(w, range, hero_dmg(w, dmg), knockdown, both);
             if(s == pstate::KICK)
             {
-                bn::sound_items::sfx_voice_kick.play();
+                bn::sound_items::sfx_voice_kick.play_optional();
             }
             else if(s != pstate::SPECIAL)
             {
-                bn::sound_items::sfx_voice_punch.play();
+                bn::sound_items::sfx_voice_punch.play_optional();
             }
             if(w.has_weapon && landed && (s == pstate::ATK1 || s == pstate::ATK2))
             {
                 if(--w.weapon_uses <= 0)
                 {
                     w.has_weapon = false;
-                    bn::sound_items::sfx_block.play();
+                    bn::sound_items::sfx_block.play_optional();
                 }
             }
         }
@@ -640,7 +640,7 @@ void player_update(world& w)
             w.ptimer = atk_duration(w, w.pstate_);
             w.combo_step = step;
             w.combo_window = 26;
-            bn::sound_items::sfx_punch.play();
+            bn::sound_items::sfx_punch.play_optional();
         }
         else
         {
@@ -665,7 +665,7 @@ void player_update(world& w)
             w.grabbed = nullptr;
             w.pstate_ = pstate::THROW;
             w.ptimer = 10;
-            bn::sound_items::sfx_throw.play();
+            bn::sound_items::sfx_throw.play_optional();
         }
         if(w.ptimer <= 0 && w.pstate_ == pstate::GRAB)
         {
@@ -697,7 +697,7 @@ void player_update(world& w)
             w.pstate_ = pstate::AIRKICK;
             w.ptimer = 20;
             w.air_hit_done = 0;
-            bn::sound_items::sfx_punch.play();
+            bn::sound_items::sfx_punch.play_optional();
         }
         if(w.pstate_ == pstate::AIRKICK)
         {
@@ -815,7 +815,7 @@ void enemies_update(world& w)
                 w.score += 50;
                 e.state = estate::DEAD;
                 e.timer = 24;
-                bn::sound_items::sfx_ko.play();
+                bn::sound_items::sfx_ko.play_optional();
                 spawn_fx(w, e.x, e.y - 16);
             }
             continue;
@@ -963,7 +963,7 @@ void enemies_update(world& w)
             }
             if(w.rng.get_int(2) == 0)
             {
-                bn::sound_items::sfx_voice_windup.play();
+                bn::sound_items::sfx_voice_windup.play_optional();
             }
             ++attackers;
             continue;
@@ -1036,7 +1036,7 @@ void boss_update(world& w)
             {
                 w.boss_pattern = 2;
                 w.boss_ptimer = 46;
-                bn::sound_items::sfx_special.play();
+                bn::sound_items::sfx_special.play_optional();
             }
             break;
         case 2:  // charge
@@ -1068,7 +1068,7 @@ void boss_update(world& w)
                         e.sprite = bn::sprite_items::enemy_fonceur.create_sprite(0, 0, 0);
                         w.enemies.push_back(e);
                     }
-                    bn::sound_items::sfx_whistle.play();
+                    bn::sound_items::sfx_whistle.play_optional();
                 }
                 w.boss_pattern = 0;
                 w.boss_ptimer = 90;
@@ -1098,7 +1098,7 @@ void boss_update(world& w)
                 w.boss_pattern = 2;
                 w.boss_ptimer = 30;
                 w.boss_siffl_hits = 0;
-                bn::sound_items::sfx_whistle.play();
+                bn::sound_items::sfx_whistle.play_optional();
                 w.shake = 8;
             }
             break;
@@ -1118,7 +1118,7 @@ void boss_update(world& w)
                     w.boss_special_used = 1;
                     w.boss_pattern = 3;  // sprint punitif
                     w.boss_ptimer = 30;
-                    bn::sound_items::sfx_special.play();
+                    bn::sound_items::sfx_special.play_optional();
                 }
                 else
                 {
@@ -1160,7 +1160,7 @@ void boss_update(world& w)
             {
                 // coup de broche au corps à corps
                 hurt_player(w, scaled_dmg(w, d.damage), b.facing, true);
-                bn::sound_items::sfx_ko.play();
+                bn::sound_items::sfx_ko.play_optional();
                 spawn_fx(w, b.x + b.facing * 16, b.y - 24);
                 w.boss_pattern = 2;
                 w.boss_ptimer = 34;
@@ -1176,7 +1176,7 @@ void boss_update(world& w)
             {
                 w.boss_pattern = 2;
                 w.boss_ptimer = 20;
-                bn::sound_items::sfx_throw.play();
+                bn::sound_items::sfx_throw.play_optional();
                 bn::fixed vx = (w.px - b.x) / 24;
                 spawn_projectile(w, b.x, b.y - 40, vx, bn::fixed(-2), true);
                 if(b.hp < d.hp / 2)
@@ -1221,7 +1221,7 @@ void boss_intro(world& w)
     w.boss.x = w.cam_x + 250;
     w.boss.y = floor_top + 30;
     w.boss.facing = -1;
-    bn::sound_items::sfx_voice_boss.play();
+    bn::sound_items::sfx_voice_boss.play_optional();
     w.boss.state = estate::ORBIT;
     w.boss.sprite = d.item->create_sprite(0, 0, 0);
     w.boss_active = true;
@@ -1486,7 +1486,7 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
         {
             w.score += 10;
             w.bonus_pool -= 10;
-            bn::sound_items::sfx_block.play();
+            bn::sound_items::sfx_block.play_optional();
         }
         if(w.phase_timer <= 0 && w.bonus_pool <= 0)
         {
@@ -1568,12 +1568,12 @@ void world_update(world& w, bool& out_level_done, bool& out_player_dead)
             {
                 w.has_weapon = true;
                 w.weapon_uses = 5;
-                bn::sound_items::sfx_block.play();
+                bn::sound_items::sfx_block.play_optional();
             }
             else if(! pk.weapon)
             {
                 w.php = bn::min(w.php + 30, hero_max_hp(w));
-                bn::sound_items::sfx_special.play();
+                bn::sound_items::sfx_special.play_optional();
             }
             else
             {
